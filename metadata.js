@@ -138,14 +138,47 @@ export default {
             }
         }
         if (actionName === "saveToNote") {
-            const text = (payload || []).map(n => Array.isArray(n.tags) ? `- ${n.name} [${n.tags.join(', ')}]` : `- ${n.name} ${n.tags}`).join('\n');
-            if (app.context && typeof app.context.replaceSelection === 'function') {
-                await app.context.replaceSelection(text);
-            } else if (typeof app.insertNoteContent === 'function') {
-                await app.insertNoteContent(text);
-            }
-            if (typeof app.alert === 'function') {
-                app.alert("Saved table results to current note!");
+            const notes = payload || [];
+            const text = notes.map((n) => {
+                const name = n.name || 'Untitled Note';
+                const tags = Array.isArray(n.tags) && n.tags.length ? ` [${n.tags.join(", ")}]` : '';
+                return `- ${name}${tags}`;
+            }).join("\n");
+            
+            try {
+                console.log("[Metadata] saveToNote app.context:", app.context);
+                const targetUUID = app.context?.noteUUID || app.context?.uuid || app.noteUUID || (typeof app.context?.getNoteUUID === "function" ? await app.context.getNoteUUID() : null);
+                if (targetUUID && typeof app.insertNoteContent === "function") {
+                    await app.insertNoteContent({ uuid: targetUUID }, text, { atEnd: true });
+                    if (typeof app.alert === "function") {
+                        app.alert("✅ Saved to current note!");
+                    }
+                    return { success: true };
+                } else if (app.context && typeof app.context.replaceSelection === "function") {
+                    await app.context.replaceSelection(text);
+                    if (typeof app.alert === "function") {
+                        app.alert("✅ Saved to current note!");
+                    }
+                    return { success: true };
+                } else {
+                    const created = await app.createNote("Metadata Report", ["-reports/-metadata-reports"]);
+                    const newUUID = typeof created === "string" ? created : (created ? created.uuid : null);
+                    if (newUUID) {
+                        await app.insertNoteContent({ uuid: newUUID }, text, { atEnd: true });
+                        await app.navigate(`https://www.amplenote.com/notes/${newUUID}`);
+                        if (typeof app.alert === "function") {
+                            app.alert("✅ Saved to new Metadata Report note!");
+                        }
+                        return { success: true };
+                    }
+                    throw new Error("Could not find current note or create a report note.");
+                }
+            } catch (err) {
+                console.error("[Metadata] saveToNote failed:", err);
+                if (typeof app.alert === "function") {
+                    app.alert("Failed to save: " + err.message);
+                }
+                return { success: false, error: err.message };
             }
         }
     },

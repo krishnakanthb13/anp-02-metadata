@@ -681,10 +681,6 @@ function renderMetadataEmbed(app) {
     background: rgba(255, 255, 255, 0.05);
   }
 
-  .icon-btn.heart-btn {
-    color: var(--heart-color);
-  }
-
   .icon-btn svg {
     width: 16px;
     height: 16px;
@@ -836,10 +832,6 @@ function renderMetadataEmbed(app) {
       <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
     </button>
     
-    <button id="heartBtn" class="icon-btn heart-btn" title="Open Sponsor Page">
-      <svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
-    </button>
-
     <button id="refreshBtn" class="icon-btn" title="Fetch / Refresh Report Data">
       <svg viewBox="0 0 24 24"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15"/></svg>
     </button>
@@ -884,14 +876,6 @@ function renderMetadataEmbed(app) {
     currentThemeIdx = (currentThemeIdx + 1) % themes.length;
     document.body.classList.add(themes[currentThemeIdx]);
     localStorage.setItem('metadata_plugin_theme', themes[currentThemeIdx]);
-  });
-
-  document.getElementById('heartBtn').addEventListener('click', () => {
-    if (window.callAmplenotePlugin) {
-      window.callAmplenotePlugin('navigateNote', { url: 'https://krishnakanthb13.github.io/S/' }).catch(() => {
-        window.open('https://krishnakanthb13.github.io/S/', '_blank');
-      });
-    }
   });
 
   document.getElementById('filterInput').addEventListener('input', () => {
@@ -1047,7 +1031,6 @@ function renderMetadataEmbed(app) {
             renderRows();
             updateProgressBar(100);
           } else {
-            // Delete expired entry from storage
             deleteCacheEntry(selectedFormat);
             triggerRefresh();
           }
@@ -1261,14 +1244,46 @@ var metadata_default = {
       }
     }
     if (actionName === "saveToNote") {
-      const text = (payload || []).map((n) => Array.isArray(n.tags) ? `- ${n.name} [${n.tags.join(", ")}]` : `- ${n.name} ${n.tags}`).join("\n");
-      if (app.context && typeof app.context.replaceSelection === "function") {
-        await app.context.replaceSelection(text);
-      } else if (typeof app.insertNoteContent === "function") {
-        await app.insertNoteContent(text);
-      }
-      if (typeof app.alert === "function") {
-        app.alert("Saved table results to current note!");
+      const notes = payload || [];
+      const text = notes.map((n) => {
+        const name = n.name || "Untitled Note";
+        const tags = Array.isArray(n.tags) && n.tags.length ? ` [${n.tags.join(", ")}]` : "";
+        return `- ${name}${tags}`;
+      }).join("\n");
+      try {
+        console.log("[Metadata] saveToNote app.context:", app.context);
+        const targetUUID = app.context?.noteUUID || app.context?.uuid || app.noteUUID || (typeof app.context?.getNoteUUID === "function" ? await app.context.getNoteUUID() : null);
+        if (targetUUID && typeof app.insertNoteContent === "function") {
+          await app.insertNoteContent({ uuid: targetUUID }, text, { atEnd: true });
+          if (typeof app.alert === "function") {
+            app.alert("\u2705 Saved to current note!");
+          }
+          return { success: true };
+        } else if (app.context && typeof app.context.replaceSelection === "function") {
+          await app.context.replaceSelection(text);
+          if (typeof app.alert === "function") {
+            app.alert("\u2705 Saved to current note!");
+          }
+          return { success: true };
+        } else {
+          const created = await app.createNote("Metadata Report", ["-reports/-metadata-reports"]);
+          const newUUID = typeof created === "string" ? created : created ? created.uuid : null;
+          if (newUUID) {
+            await app.insertNoteContent({ uuid: newUUID }, text, { atEnd: true });
+            await app.navigate(`https://www.amplenote.com/notes/${newUUID}`);
+            if (typeof app.alert === "function") {
+              app.alert("\u2705 Saved to new Metadata Report note!");
+            }
+            return { success: true };
+          }
+          throw new Error("Could not find current note or create a report note.");
+        }
+      } catch (err) {
+        console.error("[Metadata] saveToNote failed:", err);
+        if (typeof app.alert === "function") {
+          app.alert("Failed to save: " + err.message);
+        }
+        return { success: false, error: err.message };
       }
     }
   },

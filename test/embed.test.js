@@ -11,7 +11,6 @@ describe('embed.js & metadata.js embed handlers — Happy Path & Edge Cases', ()
             expect(html).toContain('theme-dark');
             expect(html).toContain('theme-cyber');
             expect(html).toContain('id="themeBtn"');
-            expect(html).toContain('id="heartBtn"');
             expect(html).toContain('id="refreshBtn"');
             expect(html).toContain('id="saveBtn"');
             expect(html).toContain('id="metadataTable"');
@@ -52,11 +51,12 @@ describe('embed.js & metadata.js embed handlers — Happy Path & Edge Cases', ()
     });
 
     describe('metadata.js — onEmbedCall handler', () => {
-        it('handles saveToNote action and replaces selection', async () => {
+        it('handles saveToNote action and appends to current note', async () => {
             const appMock = {
                 context: {
-                    replaceSelection: jest.fn().mockResolvedValue()
+                    noteUUID: "current-note-uuid"
                 },
+                insertNoteContent: jest.fn().mockResolvedValue(),
                 alert: jest.fn()
             };
 
@@ -65,12 +65,15 @@ describe('embed.js & metadata.js embed handlers — Happy Path & Edge Cases', ()
                 { name: "Test Note 2", tags: ["work"] }
             ];
 
-            await metadata.onEmbedCall(appMock, "saveToNote", payload);
+            const result = await metadata.onEmbedCall(appMock, "saveToNote", payload);
 
-            expect(appMock.context.replaceSelection).toHaveBeenCalledWith(
-                "- Test Note 1 [tag1, tag2]\n- Test Note 2 [work]"
+            expect(appMock.insertNoteContent).toHaveBeenCalledWith(
+                { uuid: "current-note-uuid" },
+                "- Test Note 1 [tag1, tag2]\n- Test Note 2 [work]",
+                { atEnd: true }
             );
-            expect(appMock.alert).toHaveBeenCalledWith(expect.stringContaining("Saved table results"));
+            expect(appMock.alert).toHaveBeenCalledWith(expect.stringContaining("Saved to current note"));
+            expect(result).toEqual({ success: true });
         });
     });
 });

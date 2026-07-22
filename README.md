@@ -23,14 +23,13 @@ Once installed, use the following command anywhere in your notes:
 
 - `{Name_Tag}`: This triggers the Metadata Plugin. It will prompt you with several options to filter, sort, and select the output format of your notes data. You can filter by tags, filter by note names, and choose how you want the output to be generated (e.g., as a new note, appended to the current note, or downloaded as a `.md` file).
 
-## Technical Details
-
 The plugin is structured modularly inside the `lib/` directory for high maintainability, security, and performance:
 - `main.js`: Orchestrates the prompt flow, validates user inputs, and executes plugin actions.
 - `filters.js`: Queries the Amplenote API, deduplicates notes via UUID Maps, and formats notes as structured objects using natural collation.
 - `formatter.js`: Constructs Markdown and CSV reports directly from structured object data models without fragile regex parsing.
 - `embed.js`: Renders the Interactive Web Embed Dashboard using `DocumentFragment` DOM node construction, precomputed search strings, local theme persistence, HTML/attribute XSS escaping, keyboard navigation support (`role="button"`, `tabindex="0"`), and IndexedDB TTL cache management with automatic expired entry deletion.
-- `actions.js`: Handles side-effects like replacing note selections, creating tagged report notes, and downloading MD/CSV/TXT files.
+- `actions.js`: Handles side-effects like replacing note selections, creating tagged report notes (`-reports/-metadata-reports`), and downloading MD/CSV/TXT files.
+- `metadata.js`: Core plugin entry point providing `{Name_Tag}` launchers, prompt definitions, and `onEmbedCall` handlers with broad target note UUID resolution (`app.context.noteUUID`, `app.context.uuid`, `app.noteUUID`, `getNoteUUID()`) and defensive `createNote` UUID extraction.
 - `utils.js`: Pure utility functions for string formatting, filename generation, and tag parsing.
 
 The source code is bundled into a single file suitable for Amplenote using `esbuild`. The build command (`node esbuild.js 02`) wraps the plugin in an IIFE (`(() => { ... })()`) to ensure compatibility with Amplenote's plugin execution sandbox. All code contains detailed JSDoc comments.
