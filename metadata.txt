@@ -1,0 +1,19 @@
+
+-- Metadata table --
+
+name: Metadata
+icon: account_tree
+description: Get a dump of your Note Names, and their Tags. In various Formats and Methods, to cater best of your requirements. With extensive ways to choose and filter the data that you are looking for.
+instructions: 
+
+-- Manual Testing --
+
+
+
+-- Future Scope --
+
+- [ ] Create an Indexer - Create a Note for one Tag (Name - Index) + Its respective Tag tagged + All the list of Notes linked.
+- [ ] Create an additional option - For sorting by created date and modified date. Along with the Name & Tag Sorting.
+- [ ] Needs after cleanup - Making the Code Clean + Formatted If possible!
+
+-- END --
