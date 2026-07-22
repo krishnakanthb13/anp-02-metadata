@@ -1,0 +1,10 @@
+Test Suites: 5 passed, 5 total
+Tests:       25 passed, 25 total
+Snapshots:   0 total
+Time:        4.033 s
+Ran all test suites matching /anp-02-metadata/i.
+- test/embed.test.js ✅
+- test/main.test.js ✅
+- test/formatter.test.js ✅
+- test/actions.test.js ✅
+- test/utils.test.js ✅

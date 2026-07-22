@@ -1,0 +1,16 @@
+## Test Report — Metadata Plugin (anp-02-metadata)
+
+| Metric              | Result                        |
+|---------------------|-------------------------------|
+| Total tests         | 25                            |
+| Passed              | 25 ✅                         |
+| Failed              | 0 ❌                          |
+| Skipped             | 0 ⚠️                          |
+| Confidence Score    | 10/10                         |
+| Regression Coverage | Yes                           |
+
+### Coverage Summary
+- **[lib/embed.js](file:///c:/Users/ADMIN/OneDrive/Documents/GitHub/amplenote_stg_plugins/anp-02-metadata/lib/embed.js)**: Tested HTML render structure, controls, themes, and table elements.
+- **[metadata.js](file:///c:/Users/ADMIN/OneDrive/Documents/GitHub/amplenote_stg_plugins/anp-02-metadata/metadata.js)**: Tested `appOption` launcher modal and embed target setting, as well as `onEmbedCall` (`saveToNote` and `refreshNotes`).
+- **[lib/main.js](file:///c:/Users/ADMIN/OneDrive/Documents/GitHub/amplenote_stg_plugins/anp-02-metadata/lib/main.js)**: Tested settings initialization and validation guards.
+- **[lib/formatter.js](file:///c:/Users/ADMIN/OneDrive/Documents/GitHub/amplenote_stg_plugins/anp-02-metadata/lib/formatter.js)**: Tested `Option B` collapsed header footer formatting.

@@ -58,14 +58,15 @@ describe('formatter.js', () => {
             const { finalText, finalCSV } = appendSummary("Text Output", "CSV Output", summary);
             
             // Check text summary
-            expect(finalText).toContain("### Input Selections:");
+            expect(finalText).toContain('<!-- {"collapsed":true} -->');
+            expect(finalText).toContain("### Report Details:");
             expect(finalText).toContain("- Number of notes: 5");
             expect(finalText).toContain("- Tags to filter: test-tag");
             expect(finalText).toContain("- Sort tags alphabetically within a Note: Yes");
             
             // Check CSV summary
             expect(finalCSV).toContain("CSV Output");
-            expect(finalCSV).toContain('### Input Selections: | - Number of notes: 5 | - Tags to filter: test-tag');
+            expect(finalCSV).toContain('### Report Details: | - Number of notes: 5 | - Tags to filter: test-tag');
         });
     });
 });

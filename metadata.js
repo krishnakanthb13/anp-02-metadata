@@ -1,18 +1,129 @@
 import { runMetadataPlugin } from './lib/main.js';
 import { createMDLinkFromNoteHandle } from './lib/utils.js';
+import { renderMetadataEmbed } from './lib/embed.js';
+import { getNotes } from './lib/filters.js';
 
-/**
- * Metadata Plugin — Amplenote plugin entry point.
- *
- * Exposes:
- * - `insertText["Name_Tag"]`: Main plugin action. Prompts for filter/sort/export
- *   options and generates a report of note names, tags, and metadata.
- * - `_createMDLinkFromNoteHandle`: Test-accessible utility that creates a Markdown
- *   hyperlink from an Amplenote note handle object.
- */
 export default {
     insertText: {
         "Name_Tag": runMetadataPlugin
+    },
+    appOption: {
+        "Open Metadata Dashboard": async function(app) {
+            let lastChoice = (app.settings || {})["Last Embed View"];
+            const choiceResult = await app.prompt("Choose Embed Launcher Target:", {
+                inputs: [
+                    {
+                        label: "Launch Target",
+                        type: "select",
+                        options: [
+                            { label: "Peek Viewer (Sidebar)", value: "sidebar" },
+                            { label: "Full Embed (Dashboard)", value: "fullscreen" }
+                        ],
+                        value: lastChoice || "sidebar"
+                    }
+                ]
+            });
+            if (!choiceResult) return;
+            const target = Array.isArray(choiceResult) ? choiceResult[0] : choiceResult;
+            if (typeof app.setSetting === 'function') {
+                await app.setSetting("Last Embed View", target);
+            }
+
+            if (target === "fullscreen") {
+                await app.openEmbed();
+                if (app.context && app.context.pluginUUID) {
+                    await app.navigate("https://www.amplenote.com/notes/plugins/" + app.context.pluginUUID);
+                }
+            } else {
+                await app.openSidebarEmbed(1);
+            }
+        }
+    },
+    noteOption: {
+        "Open Metadata Dashboard": async function(app) {
+            let lastChoice = (app.settings || {})["Last Embed View"];
+            const choiceResult = await app.prompt("Choose Embed Launcher Target:", {
+                inputs: [
+                    {
+                        label: "Launch Target",
+                        type: "select",
+                        options: [
+                            { label: "Peek Viewer (Sidebar)", value: "sidebar" },
+                            { label: "Full Embed (Dashboard)", value: "fullscreen" }
+                        ],
+                        value: lastChoice || "sidebar"
+                    }
+                ]
+            });
+            if (!choiceResult) return;
+            const target = Array.isArray(choiceResult) ? choiceResult[0] : choiceResult;
+            if (typeof app.setSetting === 'function') {
+                await app.setSetting("Last Embed View", target);
+            }
+
+            if (target === "fullscreen") {
+                await app.openEmbed();
+                if (app.context && app.context.pluginUUID) {
+                    await app.navigate("https://www.amplenote.com/notes/plugins/" + app.context.pluginUUID);
+                }
+            } else {
+                await app.openSidebarEmbed(1);
+            }
+        }
+    },
+    renderEmbed(app) {
+        return renderMetadataEmbed(app);
+    },
+    async onEmbedCall(app, actionName, payload) {
+        if (actionName === "refreshNotes") {
+            const format = (payload && payload.insertFormat) ? payload.insertFormat : "both_table";
+            const notes = Array.from(results).map(row => {
+                const parts = row.split('|');
+                if (parts.length >= 3) {
+                    let cellName = parts[1] ? parts[1].trim() : "";
+                    const cellTags = parts[2] ? parts[2].trim().split(', ').filter(Boolean) : [];
+                    
+                    const mdMatch = cellName.match(/^\[(.*?)\]\((https?:\/\/[^\s)]+)\)$/);
+                    if (mdMatch) {
+                        return { name: mdMatch[1], url: mdMatch[2], tags: cellTags };
+                    }
+                    const htmlMatch = cellName.match(/<a\s+href=["']([^"']+)["'][^>]*>(.*?)<\/a>/i);
+                    if (htmlMatch) {
+                        return { name: htmlMatch[2], url: htmlMatch[1], tags: cellTags };
+                    }
+                    return { name: cellName, url: "", tags: cellTags };
+                }
+                let cleanRow = row.trim();
+                if (cleanRow.startsWith('- ')) cleanRow = cleanRow.slice(2).trim();
+                
+                const mdLinkMatch = cleanRow.match(/^\[(.*?)\]\((https?:\/\/[^\s)]+)\)$/);
+                if (mdLinkMatch) {
+                    return { name: mdLinkMatch[1], url: mdLinkMatch[2], tags: [] };
+                }
+                const htmlLinkMatch = cleanRow.match(/<a\s+href=["']([^"']+)["'][^>]*>(.*?)<\/a>/i);
+                if (htmlLinkMatch) {
+                    return { name: htmlLinkMatch[2], url: htmlLinkMatch[1], tags: [] };
+                }
+                return { name: cleanRow, url: "", tags: [] };
+            });
+            return { type: "SET_NOTES", notes };
+        }
+        if (actionName === "navigateNote") {
+            if (payload && payload.url) {
+                await app.navigate(payload.url);
+            }
+        }
+        if (actionName === "saveToNote") {
+            const text = (payload || []).map(n => Array.isArray(n.tags) ? `- ${n.name} [${n.tags.join(', ')}]` : `- ${n.name} ${n.tags}`).join('\n');
+            if (app.context && typeof app.context.replaceSelection === 'function') {
+                await app.context.replaceSelection(text);
+            } else if (typeof app.insertNoteContent === 'function') {
+                await app.insertNoteContent(text);
+            }
+            if (typeof app.alert === 'function') {
+                app.alert("Saved table results to current note!");
+            }
+        }
     },
     _createMDLinkFromNoteHandle: createMDLinkFromNoteHandle
 };
