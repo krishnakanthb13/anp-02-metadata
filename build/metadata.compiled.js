@@ -151,65 +151,66 @@ async function processMethod1(app, inputs) {
   notes = Array.from(notesByUUID.values());
   notes.forEach((note) => {
     if (!note.name) note.name = "Untitled Note";
+    if (!note.tags) note.tags = [];
   });
   if (sortTagOption === "asc") {
-    notes.sort((a, b) => a.tags.join(", ").localeCompare(b.tags.join(", ")));
+    notes.sort((a, b) => (a.tags || []).join(", ").localeCompare((b.tags || []).join(", "), void 0, { numeric: true, sensitivity: "base" }));
   } else if (sortTagOption === "desc") {
-    notes.sort((a, b) => b.tags.join(", ").localeCompare(a.tags.join(", ")));
+    notes.sort((a, b) => (b.tags || []).join(", ").localeCompare((a.tags || []).join(", "), void 0, { numeric: true, sensitivity: "base" }));
   }
   if (sortOption === "asc") {
-    notes.sort((a, b) => a.name.localeCompare(b.name));
+    notes.sort((a, b) => a.name.localeCompare(b.name, void 0, { numeric: true, sensitivity: "base" }));
   } else if (sortOption === "desc") {
-    notes.sort((a, b) => b.name.localeCompare(a.name));
+    notes.sort((a, b) => b.name.localeCompare(a.name, void 0, { numeric: true, sensitivity: "base" }));
   }
-  let results2 = /* @__PURE__ */ new Set();
+  let results = /* @__PURE__ */ new Set();
   const publicResults = [];
   for (const note of notes) {
-    const tags = sortTags ? [...note.tags].sort((a, b) => a.localeCompare(b)) : note.tags;
-    const noteLink = createMDLinkFromNoteHandle(note);
-    const tagString = tags.join(", ");
+    const tags = sortTags ? [...note.tags || []].sort((a, b) => a.localeCompare(b, void 0, { numeric: true, sensitivity: "base" })) : note.tags || [];
     if (insertFormat === "both_table") {
-      results2.add(`| ${noteLink} | ${tagString} |`);
+      results.add({ uuid: note.uuid, name: note.name, tags });
     } else if (insertFormat === "names_only") {
-      results2.add(noteLink);
+      results.add({ uuid: note.uuid, name: note.name, tags: [] });
     } else if (insertFormat === "tags_only") {
-      tags.forEach((tag) => results2.add(tag));
+      tags.forEach((tag) => results.add({ uuid: "", name: tag, tags: [] }));
     } else if (insertFormat === "published_only") {
       try {
         const publicURL = await app.getNotePublicURL({ uuid: note.uuid });
         if (publicURL) {
-          publicResults.push(`| [${note.name}](https://www.amplenote.com/notes/${note.uuid}) | [${publicURL}](${publicURL}) |`);
+          publicResults.push({ uuid: note.uuid, name: note.name, tags: [], publicURL });
         }
       } catch (err) {
         console.error(`[Metadata] getNotePublicURL failed for ${note.uuid}:`, err);
       }
     } else if (insertFormat === "raw_data") {
-      results2.add(`${note.name} | ${note.uuid} | ${tagString}`);
+      results.add({ uuid: note.uuid, name: note.name, tags });
     } else if (insertFormat === "empty_names_only") {
       if (note.name === "Untitled Note") {
-        results2.add(`| ${noteLink} | ${tagString} |`);
+        results.add({ uuid: note.uuid, name: note.name, tags });
       }
     } else if (insertFormat === "empty_tags_only") {
-      if (!tagString) {
-        results2.add(`| ${noteLink} | ${tagString} |`);
+      if (!tags.length) {
+        results.add({ uuid: note.uuid, name: note.name, tags: [] });
       }
     }
   }
   if (insertFormat === "tags_only") {
-    const sortedTags = Array.from(results2).filter(Boolean).sort((a, b) => a.localeCompare(b));
-    results2 = new Set(sortedTags);
+    const sortedTags = Array.from(results).filter((item) => item && item.name).sort((a, b) => a.name.localeCompare(b.name, void 0, { numeric: true, sensitivity: "base" }));
+    results = new Set(sortedTags);
   }
-  return { results: results2, publicResults };
+  return { results, publicResults };
 }
 async function processMethod2(app, inputs) {
   const { tagNames, nameFilter } = inputs;
   const tagsArray = parseTagsArray(tagNames);
   let notes = tagsArray.length > 0 ? (await Promise.all(tagsArray.map((tag) => app.filterNotes({ tag, group: "^vault", query: nameFilter })))).flat() : await app.filterNotes({ group: "^vault", query: nameFilter });
+  const notesByUUID = new Map(notes.map((note) => [note.uuid, note]));
+  notes = Array.from(notesByUUID.values());
   if (nameFilter) {
     const lowerCaseFilter = nameFilter.toLowerCase();
     notes = notes.filter((note) => note.name && note.name.toLowerCase().includes(lowerCaseFilter));
   }
-  notes.sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+  notes.sort((a, b) => (a.name || "").localeCompare(b.name || "", void 0, { numeric: true, sensitivity: "base" }));
   const emptyNotes = /* @__PURE__ */ new Set();
   for (const noteHandle of notes) {
     try {
@@ -221,7 +222,7 @@ async function processMethod2(app, inputs) {
       }
       const isEmpty = noteContent.trim() === "" || !HAS_MEANINGFUL_CONTENT.test(noteContent);
       if (isEmpty) {
-        emptyNotes.add(`- [${noteHandle.name || "Untitled Note"}](https://www.amplenote.com/notes/${noteHandle.uuid})`);
+        emptyNotes.add({ uuid: noteHandle.uuid, name: noteHandle.name || "Untitled Note", tags: noteHandle.tags || [] });
       }
     } catch (err) {
       if (err instanceof TypeError) continue;
@@ -235,48 +236,144 @@ async function processMethod3(app, inputs) {
   const tagsArray = parseTagsArray(tagNames);
   const notesGroup = insertFormat;
   let notes = tagsArray.length > 0 ? (await Promise.all(tagsArray.map((tag) => app.filterNotes({ tag, group: notesGroup, query: nameFilter })))).flat() : await app.filterNotes({ group: notesGroup, query: nameFilter });
+  const notesByUUID = new Map(notes.map((note) => [note.uuid, note]));
+  notes = Array.from(notesByUUID.values());
   if (nameFilter) {
     const lowerCaseFilter = nameFilter.toLowerCase();
     notes = notes.filter((note) => note.name && note.name.toLowerCase().includes(lowerCaseFilter));
   }
-  notes.sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+  notes.sort((a, b) => (a.name || "").localeCompare(b.name || "", void 0, { numeric: true, sensitivity: "base" }));
   const groupResults = new Set(
-    notes.map((noteHandle) => `- [${noteHandle.name || "Untitled Note"}](https://www.amplenote.com/notes/${noteHandle.uuid})`)
+    notes.map((noteHandle) => ({
+      uuid: noteHandle.uuid,
+      name: noteHandle.name || "Untitled Note",
+      tags: noteHandle.tags || []
+    }))
   );
   return { results: groupResults, publicResults: [] };
 }
 
 // anp-02-metadata/lib/formatter.js
-function generateOutput(results2, publicResults, insertFormat) {
-  const resultsArr = Array.from(results2);
-  if (insertFormat === "both_table" || insertFormat === "empty_names_only" || insertFormat === "empty_tags_only") {
-    const resultText2 = "| Note Name | Tags |\n|---|---|\n" + resultsArr.join("\n");
-    const resultCSV2 = "Note Name,Tags\n" + resultsArr.map((row) => {
-      const parts = row.split("|");
-      if (parts.length >= 3) {
-        const name = parts[1].trim();
-        const tags = parts[2].trim();
-        return `"${name.replace(/"/g, '""')}","${tags.replace(/"/g, '""')}"`;
+function generateOutput(results, publicResults, insertFormat) {
+  const resultsArr = Array.from(results);
+  const parseItem = (item) => {
+    if (typeof item === "object" && item !== null) {
+      return {
+        name: item.name || "Untitled Note",
+        uuid: item.uuid || "",
+        tags: Array.isArray(item.tags) ? item.tags : [],
+        publicURL: item.publicURL || ""
+      };
+    }
+    const cleanRow = String(item).trim();
+    const parts = cleanRow.split("|");
+    if (parts.length >= 3) {
+      let cellName = parts[1] ? parts[1].trim() : "";
+      const cellTags = parts[2] ? parts[2].trim().split(", ").map((t) => t.trim()).filter(Boolean) : [];
+      const mdMatch = cellName.match(/^\[(.*?)\]\((https?:\/\/[^\s)]+)\)$/);
+      if (mdMatch) {
+        const uuidMatch = mdMatch[2].match(/\/notes\/([a-zA-Z0-9-]+)/);
+        return {
+          name: mdMatch[1],
+          uuid: uuidMatch ? uuidMatch[1] : "",
+          tags: cellTags,
+          publicURL: parts[2] ? parts[2].trim() : ""
+        };
       }
-      return "";
+      return {
+        name: cellName,
+        uuid: "",
+        tags: cellTags,
+        publicURL: parts[2] ? parts[2].trim() : ""
+      };
+    }
+    let displayRow = cleanRow;
+    if (displayRow.startsWith("- ")) displayRow = displayRow.slice(2).trim();
+    const mdLinkMatch = displayRow.match(/^\[(.*?)\]\((https?:\/\/[^\s)]+)\)$/);
+    if (mdLinkMatch) {
+      const uuidMatch = mdLinkMatch[2].match(/\/notes\/([a-zA-Z0-9-]+)/);
+      return { name: mdLinkMatch[1], uuid: uuidMatch ? uuidMatch[1] : "", tags: [], publicURL: "" };
+    }
+    return { name: displayRow, uuid: "", tags: [], publicURL: "" };
+  };
+  if (insertFormat === "both_table" || insertFormat === "empty_names_only" || insertFormat === "empty_tags_only") {
+    const rows2 = resultsArr.map((item) => {
+      const parsed = parseItem(item);
+      const link = parsed.uuid ? `[${parsed.name}](https://www.amplenote.com/notes/${parsed.uuid})` : typeof item === "string" && item.includes("[") ? item.split("|")[1].trim() : parsed.name;
+      return `| ${link} | ${parsed.tags.join(", ")} |`;
+    });
+    const resultText2 = "| Note Name | Tags |\n|---|---|\n" + rows2.join("\n");
+    const resultCSV2 = "Note Name,Tags\n" + resultsArr.map((item) => {
+      const parsed = parseItem(item);
+      const nameField = typeof item === "string" && item.includes("[") ? item.split("|")[1].trim() : parsed.name;
+      return `"${nameField.replace(/"/g, '""')}","${parsed.tags.join(", ").replace(/"/g, '""')}"`;
     }).join("\n");
     return { resultText: resultText2, resultCSV: resultCSV2 };
   }
   if (insertFormat === "published_only") {
-    const resultText2 = "| Notes | Public URL |\n|---|---|\n" + publicResults.join("\n");
-    const resultCSV2 = "Notes,Public URL\n" + publicResults.map((row) => {
-      const parts = row.split("|");
-      if (parts.length >= 3) {
-        const name = parts[1].trim();
-        const url = parts[2].trim();
-        return `"${name.replace(/"/g, '""')}","${url.replace(/"/g, '""')}"`;
+    const rows2 = publicResults.map((item) => {
+      if (typeof item === "string") {
+        return item;
       }
-      return "";
+      const parsed = parseItem(item);
+      const link = parsed.uuid ? `[${parsed.name}](https://www.amplenote.com/notes/${parsed.uuid})` : parsed.name;
+      const publicLink = parsed.publicURL ? `[${parsed.publicURL}](${parsed.publicURL})` : "";
+      return `| ${link} | ${publicLink} |`;
+    });
+    const resultText2 = "| Notes | Public URL |\n|---|---|\n" + rows2.join("\n");
+    const resultCSV2 = "Notes,Public URL\n" + publicResults.map((item) => {
+      if (typeof item === "string") {
+        const parts = item.split("|");
+        if (parts.length >= 3) {
+          const name = parts[1].trim();
+          const url = parts[2].trim();
+          return `"${name.replace(/"/g, '""')}","${url.replace(/"/g, '""')}"`;
+        }
+        return "";
+      }
+      const parsed = parseItem(item);
+      const nameField = parsed.name;
+      const urlField = parsed.publicURL;
+      return `"${nameField.replace(/"/g, '""')}","${urlField.replace(/"/g, '""')}"`;
     }).join("\n");
     return { resultText: resultText2, resultCSV: resultCSV2 };
   }
-  const resultText = resultsArr.join("\n");
-  const resultCSV = resultsArr.map((item) => `"${item.replace(/"/g, '""')}"`).join("\n");
+  if (insertFormat === "names_only") {
+    const rows2 = resultsArr.map((item) => {
+      const parsed = parseItem(item);
+      if (parsed.uuid) {
+        return `[${parsed.name}](https://www.amplenote.com/notes/${parsed.uuid})`;
+      }
+      return typeof item === "string" ? item : parsed.name;
+    });
+    const resultText2 = rows2.join("\n");
+    const resultCSV2 = rows2.map((item) => `"${item.replace(/"/g, '""')}"`).join("\n");
+    return { resultText: resultText2, resultCSV: resultCSV2 };
+  }
+  if (insertFormat === "tags_only") {
+    const rows2 = resultsArr.map((item) => {
+      const parsed = parseItem(item);
+      return parsed.name;
+    });
+    const resultText2 = rows2.join("\n");
+    const resultCSV2 = rows2.map((item) => `"${item.replace(/"/g, '""')}"`).join("\n");
+    return { resultText: resultText2, resultCSV: resultCSV2 };
+  }
+  const rows = resultsArr.map((item) => {
+    const parsed = parseItem(item);
+    if (insertFormat === "raw_data") {
+      return `${parsed.name} | ${parsed.uuid} | ${parsed.tags.join(", ")}`;
+    }
+    return `- [${parsed.name}](https://www.amplenote.com/notes/${parsed.uuid})`;
+  });
+  const resultText = rows.join("\n");
+  const resultCSV = resultsArr.map((item) => {
+    const parsed = parseItem(item);
+    if (insertFormat === "raw_data") {
+      return `"${parsed.name.replace(/"/g, '""')}","${parsed.uuid}","${parsed.tags.join(", ").replace(/"/g, '""')}"`;
+    }
+    return `"[${parsed.name.replace(/"/g, '""')}](https://www.amplenote.com/notes/${parsed.uuid})"`;
+  }).join("\n");
   return { resultText, resultCSV };
 }
 function appendSummary(resultText, resultCSV, summaryObject) {
@@ -393,8 +490,8 @@ async function runMetadataPlugin(app) {
     }
     app.alert("Working on it... This may take a few minutes for large notebooks. The app might seem unresponsive but we're working on it.");
     const inputs = { tagNames, nameFilter, sortOption, sortTagOption, sortTags, insertOption, insertFormat, outputMode };
-    const { results: results2, publicResults } = await getNotes(app, inputs);
-    const { resultText, resultCSV } = generateOutput(results2, publicResults, insertFormat);
+    const { results, publicResults } = await getNotes(app, inputs);
+    const { resultText, resultCSV } = generateOutput(results, publicResults, insertFormat);
     const filename = generateFilename();
     const rawContent = insertOption === "download_csv" ? resultCSV : resultText;
     const rawLineCount = rawContent.split("\n").length;
@@ -624,7 +721,6 @@ function renderMetadataEmbed(app) {
     border: 1px solid var(--border-color);
   }
 
-  /* Custom Scrollbar styled matching active theme */
   .table-container::-webkit-scrollbar {
     width: 7px;
     height: 7px;
@@ -670,14 +766,19 @@ function renderMetadataEmbed(app) {
 
   .badge {
     display: inline-block;
-    padding: 1px 5px;
-    font-size: 0.7rem;
-    border-radius: 3px;
+    padding: 2px 6px;
+    font-size: 0.75rem;
+    border-radius: 4px;
     background: var(--border-color);
-    margin-right: 3px;
+    margin-right: 4px;
   }
 
-  /* Responsive screen adaptations (Narrow / Mobile / Wide) */
+  .note-link:focus-visible {
+    outline: 2px solid var(--accent-color);
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
+
   @media (max-width: 480px) {
     select.report-select {
       max-width: 100%;
@@ -689,19 +790,6 @@ function renderMetadataEmbed(app) {
     .title {
       font-size: 0.88rem;
     }
-  }
-
-  th:hover {
-    color: var(--accent-color);
-  }
-
-  .badge {
-    display: inline-block;
-    padding: 2px 6px;
-    font-size: 0.75rem;
-    border-radius: 4px;
-    background: var(--border-color);
-    margin-right: 4px;
   }
 </style>
 </head>
@@ -744,22 +832,18 @@ function renderMetadataEmbed(app) {
   </div>
   
   <div class="controls">
-    <!-- Theme Toggle SVG -->
     <button id="themeBtn" class="icon-btn" title="Cycle Theme">
       <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
     </button>
     
-    <!-- Heart SVG (Redirects to https://krishnakanthb13.github.io/S/) -->
     <button id="heartBtn" class="icon-btn heart-btn" title="Open Sponsor Page">
       <svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
     </button>
 
-    <!-- Refresh SVG -->
     <button id="refreshBtn" class="icon-btn" title="Fetch / Refresh Report Data">
       <svg viewBox="0 0 24 24"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15"/></svg>
     </button>
 
-    <!-- Save to Note SVG -->
     <button id="saveBtn" class="icon-btn" title="Save Table to Active Note">
       <svg viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
     </button>
@@ -790,28 +874,30 @@ function renderMetadataEmbed(app) {
   let notesData = [];
   let sortDir = { name: 1, tags: 1 };
 
-  // Theme Cycling
+  const savedTheme = localStorage.getItem('metadata_plugin_theme') || 'theme-dark';
+  currentThemeIdx = themes.indexOf(savedTheme);
+  if (currentThemeIdx === -1) currentThemeIdx = 0;
+  document.body.className = themes[currentThemeIdx];
+
   document.getElementById('themeBtn').addEventListener('click', () => {
     document.body.classList.remove(themes[currentThemeIdx]);
     currentThemeIdx = (currentThemeIdx + 1) % themes.length;
     document.body.classList.add(themes[currentThemeIdx]);
+    localStorage.setItem('metadata_plugin_theme', themes[currentThemeIdx]);
   });
 
-  // Heart Action: Navigate using Amplenote API or fallback alert
   document.getElementById('heartBtn').addEventListener('click', () => {
     if (window.callAmplenotePlugin) {
       window.callAmplenotePlugin('navigateNote', { url: 'https://krishnakanthb13.github.io/S/' }).catch(() => {
-        alert('Sponsor page: https://krishnakanthb13.github.io/S/');
+        window.open('https://krishnakanthb13.github.io/S/', '_blank');
       });
     }
   });
 
-  // Live filter input listener
   document.getElementById('filterInput').addEventListener('input', () => {
     renderRows();
   });
 
-  // Header Click Sorting
   document.getElementById('thName').addEventListener('click', () => sortTable('name'));
   document.getElementById('thTags').addEventListener('click', () => sortTable('tags'));
 
@@ -820,20 +906,44 @@ function renderMetadataEmbed(app) {
     notesData.sort((a, b) => {
       const valA = String(a[key] || '');
       const valB = String(b[key] || '');
-      return valA.localeCompare(valB) * sortDir[key];
+      return valA.localeCompare(valB, undefined, { numeric: true, sensitivity: 'base' }) * sortDir[key];
     });
     renderRows();
   }
 
-  // Note Link Click Event Delegation
+  function setNotesData(data) {
+    notesData = (data || []).map(n => ({
+      ...n,
+      _searchStr: (String(n.name || '') + ' ' + (Array.isArray(n.tags) ? n.tags.join(' ') : String(n.tags || ''))).toLowerCase()
+    }));
+  }
+
+  function updateProgressBar(percentage) {
+    const pb = document.getElementById('progressBar');
+    if (pb) pb.style.width = percentage + '%';
+  }
+
   document.addEventListener('click', (e) => {
     const link = e.target.closest('.note-link');
     if (link) {
       e.preventDefault();
-      const url = link.getAttribute('data-note-url');
-      if (url && window.callAmplenotePlugin) {
-        window.callAmplenotePlugin('navigateNote', { url }).catch(console.error);
+      const uuid = link.getAttribute('data-note-uuid');
+      if (uuid && window.callAmplenotePlugin) {
+        window.callAmplenotePlugin('navigateNote', { uuid }).catch(console.error);
+      } else {
+        const url = link.getAttribute('data-note-url');
+        if (url && window.callAmplenotePlugin) {
+          window.callAmplenotePlugin('navigateNote', { url }).catch(console.error);
+        }
       }
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    const link = e.target.closest('.note-link');
+    if (link && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault();
+      link.click();
     }
   });
 
@@ -843,34 +953,64 @@ function renderMetadataEmbed(app) {
     
     let filtered = notesData;
     if (query) {
-      filtered = notesData.filter(n => {
-        const nameMatch = String(n.name || '').toLowerCase().includes(query);
-        const tagString = Array.isArray(n.tags) ? n.tags.join(' ') : String(n.tags || '');
-        const tagMatch = tagString.toLowerCase().includes(query);
-        return nameMatch || tagMatch;
-      });
+      filtered = notesData.filter(n => n._searchStr ? n._searchStr.includes(query) : true);
     }
 
     if (!filtered.length) {
-      tbody.innerHTML = '<tr><td colspan="2" style="text-align:center; padding: 20px;">No entries match your search.</td></tr>';
+      tbody.replaceChildren();
+      const tr = document.createElement('tr');
+      const td = document.createElement('td');
+      td.colSpan = 2;
+      td.style.textAlign = 'center';
+      td.style.padding = '20px';
+      td.textContent = 'No entries match your search.';
+      tr.appendChild(td);
+      tbody.appendChild(tr);
       return;
     }
-    tbody.innerHTML = filtered.map(n => {
+
+    const fragment = document.createDocumentFragment();
+    filtered.forEach(n => {
+      const tr = document.createElement('tr');
+      const tdName = document.createElement('td');
+      const tdTags = document.createElement('td');
+      
       const displayName = n.name || 'Untitled Note';
-      const nameHtml = n.url 
-        ? \`<span class="note-link" data-note-url="\${n.url}" style="color:var(--accent-color);cursor:pointer;font-weight:600;text-decoration:none;">\${displayName}</span>\`
-        : (displayName.includes('<a ') ? displayName : \`<strong>\${displayName}</strong>\`);
-      const tagsHtml = Array.isArray(n.tags) ? n.tags.map(t => \`<span class="badge">#\${t}</span>\`).join('') : (n.tags || '');
-      return \`
-        <tr>
-          <td>\${nameHtml}</td>
-          <td>\${tagsHtml}</td>
-        </tr>
-      \`;
-    }).join('');
+      if (n.uuid) {
+        const span = document.createElement('span');
+        span.className = 'note-link';
+        span.setAttribute('data-note-uuid', n.uuid);
+        span.setAttribute('role', 'button');
+        span.setAttribute('tabindex', '0');
+        span.style.cssText = 'color:var(--accent-color);cursor:pointer;font-weight:600;text-decoration:none;';
+        span.textContent = displayName;
+        tdName.appendChild(span);
+      } else {
+        const strong = document.createElement('strong');
+        strong.textContent = displayName;
+        tdName.appendChild(strong);
+      }
+
+      if (Array.isArray(n.tags)) {
+        n.tags.forEach(t => {
+          const badge = document.createElement('span');
+          badge.className = 'badge';
+          badge.textContent = '#' + t;
+          tdTags.appendChild(badge);
+        });
+      } else if (n.tags) {
+        tdTags.textContent = String(n.tags);
+      }
+
+      tr.appendChild(tdName);
+      tr.appendChild(tdTags);
+      fragment.appendChild(tr);
+    });
+
+    tbody.replaceChildren(fragment);
   }
 
-  // IndexedDB Cache (localindex.db)
+  // IndexedDB Cache with Expiration & Automatic Cleanup
   let db;
   const dbReq = indexedDB.open('localindex_db', 2);
   dbReq.onupgradeneeded = (e) => {
@@ -896,9 +1036,21 @@ function renderMetadataEmbed(app) {
       const req = store.get(selectedFormat);
       req.onsuccess = () => {
         if (req.result && req.result.data && req.result.data.length) {
-          notesData = req.result.data;
-          renderRows();
-          document.getElementById('progressBar').style.width = '100%';
+          const age = Date.now() - (req.result.timestamp || 0);
+          const isExpired = age > 86400000; // 24h TTL
+          const isWrongVersion = req.result.version !== 1;
+          
+          if (!isExpired && !isWrongVersion) {
+            updateProgressBar(40);
+            setNotesData(req.result.data);
+            updateProgressBar(80);
+            renderRows();
+            updateProgressBar(100);
+          } else {
+            // Delete expired entry from storage
+            deleteCacheEntry(selectedFormat);
+            triggerRefresh();
+          }
         } else {
           triggerRefresh();
         }
@@ -910,12 +1062,28 @@ function renderMetadataEmbed(app) {
     }
   }
 
+  function deleteCacheEntry(format) {
+    if (!db || !db.objectStoreNames.contains('reports')) return;
+    try {
+      const tx = db.transaction('reports', 'readwrite');
+      const store = tx.objectStore('reports');
+      store.delete(format);
+    } catch (err) {
+      console.warn('IDB Delete Error:', err);
+    }
+  }
+
   function saveCache(format, data) {
     if (!db || !db.objectStoreNames.contains('reports')) return;
     try {
       const tx = db.transaction('reports', 'readwrite');
       const store = tx.objectStore('reports');
-      store.put({ format, data });
+      store.put({ 
+        format, 
+        data,
+        timestamp: Date.now(),
+        version: 1
+      });
     } catch (err) {
       console.warn('IDB Save Error:', err);
     }
@@ -923,24 +1091,28 @@ function renderMetadataEmbed(app) {
 
   function triggerRefresh() {
     const selectedFormat = document.getElementById('reportSelect').value;
-    document.getElementById('progressBar').style.width = '30%';
+    updateProgressBar(20);
     if (window.callAmplenotePlugin) {
+      updateProgressBar(50);
       window.callAmplenotePlugin('refreshNotes', { insertFormat: selectedFormat }).then((res) => {
         if (res && res.notes) {
-          notesData = res.notes;
-          saveCache(selectedFormat, notesData);
+          updateProgressBar(75);
+          setNotesData(res.notes);
+          saveCache(selectedFormat, res.notes);
+          updateProgressBar(90);
           renderRows();
-          document.getElementById('progressBar').style.width = '100%';
+          updateProgressBar(100);
         }
-      }).catch(console.error);
+      }).catch((err) => {
+        console.error(err);
+        updateProgressBar(0);
+      });
     }
   }
 
-  // Handle report selection change -> fetch on demand
   document.getElementById('reportSelect').addEventListener('change', loadCacheForCurrentFormat);
   document.getElementById('refreshBtn').addEventListener('click', triggerRefresh);
 
-  // Auto trigger initial fetch after DOM ready
   setTimeout(() => {
     if (!notesData.length) {
       triggerRefresh();
@@ -1031,37 +1203,60 @@ var metadata_default = {
   async onEmbedCall(app, actionName, payload) {
     if (actionName === "refreshNotes") {
       const format = payload && payload.insertFormat ? payload.insertFormat : "both_table";
-      const notes = Array.from(results).map((row) => {
-        const parts = row.split("|");
+      const inputs = {
+        tagNames: "",
+        nameFilter: "",
+        sortOption: "",
+        sortTagOption: "",
+        sortTags: false,
+        insertFormat: format
+      };
+      const { results, publicResults } = await getNotes(app, inputs);
+      const dataSource = format === "published_only" ? publicResults : Array.from(results);
+      const notes = dataSource.map((item) => {
+        if (typeof item === "object" && item !== null) {
+          return {
+            uuid: item.uuid || "",
+            name: item.name || "Untitled Note",
+            tags: Array.isArray(item.tags) ? item.tags : []
+          };
+        }
+        let cleanRow = String(item).trim();
+        const parts = cleanRow.split("|");
         if (parts.length >= 3) {
           let cellName = parts[1] ? parts[1].trim() : "";
           const cellTags = parts[2] ? parts[2].trim().split(", ").filter(Boolean) : [];
           const mdMatch = cellName.match(/^\[(.*?)\]\((https?:\/\/[^\s)]+)\)$/);
           if (mdMatch) {
-            return { name: mdMatch[1], url: mdMatch[2], tags: cellTags };
+            const uuidMatch = mdMatch[2].match(/\/notes\/([a-zA-Z0-9-]+)/);
+            return { name: mdMatch[1], uuid: uuidMatch ? uuidMatch[1] : "", tags: cellTags };
           }
           const htmlMatch = cellName.match(/<a\s+href=["']([^"']+)["'][^>]*>(.*?)<\/a>/i);
           if (htmlMatch) {
-            return { name: htmlMatch[2], url: htmlMatch[1], tags: cellTags };
+            const uuidMatch = htmlMatch[1].match(/\/notes\/([a-zA-Z0-9-]+)/);
+            return { name: htmlMatch[2], uuid: uuidMatch ? uuidMatch[1] : "", tags: cellTags };
           }
-          return { name: cellName, url: "", tags: cellTags };
+          return { name: cellName, uuid: "", tags: cellTags };
         }
-        let cleanRow = row.trim();
         if (cleanRow.startsWith("- ")) cleanRow = cleanRow.slice(2).trim();
         const mdLinkMatch = cleanRow.match(/^\[(.*?)\]\((https?:\/\/[^\s)]+)\)$/);
         if (mdLinkMatch) {
-          return { name: mdLinkMatch[1], url: mdLinkMatch[2], tags: [] };
+          const uuidMatch = mdLinkMatch[2].match(/\/notes\/([a-zA-Z0-9-]+)/);
+          return { name: mdLinkMatch[1], uuid: uuidMatch ? uuidMatch[1] : "", tags: [] };
         }
         const htmlLinkMatch = cleanRow.match(/<a\s+href=["']([^"']+)["'][^>]*>(.*?)<\/a>/i);
         if (htmlLinkMatch) {
-          return { name: htmlLinkMatch[2], url: htmlLinkMatch[1], tags: [] };
+          const uuidMatch = htmlLinkMatch[1].match(/\/notes\/([a-zA-Z0-9-]+)/);
+          return { name: htmlLinkMatch[2], uuid: uuidMatch ? uuidMatch[1] : [], tags: [] };
         }
-        return { name: cleanRow, url: "", tags: [] };
+        return { name: cleanRow, uuid: "", tags: [] };
       });
       return { type: "SET_NOTES", notes };
     }
     if (actionName === "navigateNote") {
-      if (payload && payload.url) {
+      if (payload && payload.uuid) {
+        await app.navigate(`https://www.amplenote.com/notes/${payload.uuid}`);
+      } else if (payload && payload.url) {
         await app.navigate(payload.url);
       }
     }

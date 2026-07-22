@@ -77,39 +77,63 @@ export default {
     async onEmbedCall(app, actionName, payload) {
         if (actionName === "refreshNotes") {
             const format = (payload && payload.insertFormat) ? payload.insertFormat : "both_table";
-            const notes = Array.from(results).map(row => {
-                const parts = row.split('|');
+            const inputs = {
+                tagNames: "",
+                nameFilter: "",
+                sortOption: "",
+                sortTagOption: "",
+                sortTags: false,
+                insertFormat: format
+            };
+            const { results, publicResults } = await getNotes(app, inputs);
+            const dataSource = format === "published_only" ? publicResults : Array.from(results);
+            const notes = dataSource.map(item => {
+                if (typeof item === 'object' && item !== null) {
+                    return {
+                        uuid: item.uuid || "",
+                        name: item.name || "Untitled Note",
+                        tags: Array.isArray(item.tags) ? item.tags : []
+                    };
+                }
+                // Fallback/Legacy parsing in case format of elements in set is string
+                let cleanRow = String(item).trim();
+                const parts = cleanRow.split('|');
                 if (parts.length >= 3) {
                     let cellName = parts[1] ? parts[1].trim() : "";
                     const cellTags = parts[2] ? parts[2].trim().split(', ').filter(Boolean) : [];
                     
                     const mdMatch = cellName.match(/^\[(.*?)\]\((https?:\/\/[^\s)]+)\)$/);
                     if (mdMatch) {
-                        return { name: mdMatch[1], url: mdMatch[2], tags: cellTags };
+                        const uuidMatch = mdMatch[2].match(/\/notes\/([a-zA-Z0-9-]+)/);
+                        return { name: mdMatch[1], uuid: uuidMatch ? uuidMatch[1] : "", tags: cellTags };
                     }
                     const htmlMatch = cellName.match(/<a\s+href=["']([^"']+)["'][^>]*>(.*?)<\/a>/i);
                     if (htmlMatch) {
-                        return { name: htmlMatch[2], url: htmlMatch[1], tags: cellTags };
+                        const uuidMatch = htmlMatch[1].match(/\/notes\/([a-zA-Z0-9-]+)/);
+                        return { name: htmlMatch[2], uuid: uuidMatch ? uuidMatch[1] : "", tags: cellTags };
                     }
-                    return { name: cellName, url: "", tags: cellTags };
+                    return { name: cellName, uuid: "", tags: cellTags };
                 }
-                let cleanRow = row.trim();
                 if (cleanRow.startsWith('- ')) cleanRow = cleanRow.slice(2).trim();
                 
                 const mdLinkMatch = cleanRow.match(/^\[(.*?)\]\((https?:\/\/[^\s)]+)\)$/);
                 if (mdLinkMatch) {
-                    return { name: mdLinkMatch[1], url: mdLinkMatch[2], tags: [] };
+                    const uuidMatch = mdLinkMatch[2].match(/\/notes\/([a-zA-Z0-9-]+)/);
+                    return { name: mdLinkMatch[1], uuid: uuidMatch ? uuidMatch[1] : "", tags: [] };
                 }
                 const htmlLinkMatch = cleanRow.match(/<a\s+href=["']([^"']+)["'][^>]*>(.*?)<\/a>/i);
                 if (htmlLinkMatch) {
-                    return { name: htmlLinkMatch[2], url: htmlLinkMatch[1], tags: [] };
+                    const uuidMatch = htmlLinkMatch[1].match(/\/notes\/([a-zA-Z0-9-]+)/);
+                    return { name: htmlLinkMatch[2], uuid: uuidMatch ? uuidMatch[1] : [], tags: [] };
                 }
-                return { name: cleanRow, url: "", tags: [] };
+                return { name: cleanRow, uuid: "", tags: [] };
             });
             return { type: "SET_NOTES", notes };
         }
         if (actionName === "navigateNote") {
-            if (payload && payload.url) {
+            if (payload && payload.uuid) {
+                await app.navigate(`https://www.amplenote.com/notes/${payload.uuid}`);
+            } else if (payload && payload.url) {
                 await app.navigate(payload.url);
             }
         }
