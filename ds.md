@@ -1,200 +1,59 @@
-# ✅ Save to Note - Enhanced with Broad UUID Detection & Logging
+anp-02-metadata
+refresh option
+- refresh option with cache option - should reload in the first run and also when clicking the refresh button
+- metadata should get stored in a local parameter, and the date and time it refreshed should be shown to the user in the footer
+- when refreshing or working in the background, it should show a pop-up saying depends on your number of notes and the computers as well
+- also note that the refresh cache should be done only for few or parameters which are readly avaliable, and data needs fetching should be ondemand - lets discuss on this and move forward
 
-I've implemented significant improvements to the `saveToNote` functionality to make it more robust across different Amplenote contexts.
+- add a left panal for the tag filter just like how it is done in anp-08-gallery
+- filter notes option with various features, just like how it is done in anp-04-url-search-gui (only notes filter)
+both of the above filters should be in the left panal
 
----
+- Now coming to the notes part, it should be shown as a pills with a link which opens the note directly, and all the notes should be hosrizontally scrollable list
+- also add a tag icon, upon hover it show the list of tags assigned to the respective notes
+the tag and link open icon can be side by side
 
-## 📋 What Was Fixed
+- Add 4 dark and 4 light themes - with a cycling rotating theme button
+- Add a save to note option, how it is already been done - as a table and as a list
+- Also add a download as a markdown, json, text, csv option accordingly
 
-### 1. Broadened Target UUID Detection
-
-The plugin now intelligently detects the current note UUID from **multiple possible sources**:
-
-```javascript
-const targetUUID = app.context?.noteUUID   // Primary
-  || app.context?.uuid                     // Fallback 1
-  || app.noteUUID                          // Fallback 2
-  || (typeof app.context?.getNoteUUID === "function"   // Fallback 3
-      ? await app.context.getNoteUUID() 
-      : null);
-```
-
-This handles different Amplenote API versions and contexts (sidebar embed, full embed, note editor, etc.).
-
-### 2. Context Diagnostic Logging
-
-Added a debug log to help diagnose issues:
-
-```javascript
-console.log("[Metadata] saveToNote app.context:", app.context);
-```
-
-When `saveToNote` is triggered, the full `app.context` object is logged to the developer console, allowing you to inspect available properties and debug UUID detection issues.
-
-### 3. New Note Creation with Proper Tags
-
-If no current note is detected, the plugin creates a new note with the correct tags:
-
-```javascript
-const created = await app.createNote("Metadata Report", ["-reports/-metadata-reports"]);
-```
-
-This matches the tag structure used in `lib/actions.js` (`"-reports/-metadata-reports"`).
 
 ---
 
-## 🔄 Fallback Strategy (3-Tier)
+## Implementation Summary (Completed)
 
-| Tier | Condition | Action |
-|------|-----------|--------|
-| **1** | Current note detected via UUID | Appends data to end of current note |
-| **2** | Active editor selection | Replaces selected text |
-| **3** | No current note or selection | Creates new "Metadata Report" note with `-reports/-metadata-reports` tag |
+### 1. Caching, Refresh & Pop-up Notice (`lib/embed.js`)
+- Automatically builds the base `^vault` metadata cache (`uuid`, `name`, `tags`) on first run and reloads when clicking **Refresh**.
+- Stores cached metadata in IndexedDB (`localindex_db` v3, `metadata_cache`) and saves the refresh timestamp to `localStorage`, displaying the exact date/time in the **footer**.
+- Displays a dismissible working pop-up (`#workNotice`) during refreshes and on-demand fetches warning that duration depends on the number of notes and the computer's speed.
+- Keeps on-demand results (`Undocumented`, `Published`, and all 18 group queries) in a session cache so switching back and forth doesn't refetch unnecessarily unless you click **Refresh**.
 
----
+### 2. Left Collapsible Filter Panel (`lib/embed.js`)
+- **Notes Filter** (inspired by `anp-04-url-search-gui`, Notes only): keyword input with `Exact Match` toggle and `" "`, `AND`, `OR`, `NOT` operator chips; quick views (`All Cached`, `Untitled`, `Untagged`, on-demand `Undocumented` & `Published`); and categorized on-demand group chips (`Folders`, `Tags & People`, `Shared`, `Date & Tasks`, `Low-Level`).
+- **Tag Tree Filter** (inspired by `anp-08-gallery`): hierarchical `/` nested tag tree with expand/collapse carets, per-tag counts, `All Notes` / `Untagged`, tag search, and `FREE` / `OR` / `AND` modes.
+- Includes mobile backdrop and collapsible section headers.
 
-## 🐛 Debugging Tips
+### 3. Horizontally Scrollable Multi-Row, Multi-Column Pill Grid (`lib/embed.js`)
+- Uses CSS Grid (`grid-auto-flow: column; grid-template-rows: repeat(auto-fill, 38px)`) to fill as many rows as the height fits and flow horizontally across columns, plus vertical-to-horizontal mouse wheel scrolling.
+- Each pill displays the note name and side-by-side **Tag icon** (hover/focus shows a floating popover with assigned `#tags`) and **Open Link icon** (opens the note directly in Amplenote).
 
-If the "Save to Note" button still isn't working:
+### 4. 8 Curated Themes (4 Light + 4 Dark) (`lib/embed.js`)
+- **Light**: `Clean Daylight`, `Sepia Parchment`, `Matcha Latte`, `Nord Frost`
+- **Dark**: `Midnight Slate`, `Nord Arctic`, `Dracula Neo`, `Emerald Forest`
+- Cycling button with rotating spin animation, active theme tooltip, footer readout, and `localStorage` persistence.
 
-1. **Open Developer Console** (F12 or Ctrl+Shift+I)
-2. Click the **Save** button
-3. Look for the log:
-   ```
-   [Metadata] saveToNote app.context: { ... }
-   ```
-4. Check what properties are available on `app.context`
+### 5. Save to Note & Download Menus (`lib/embed.js`, `metadata.js`)
+- **Save**: `Table` or `List` to either the **current note** or a **new report note** (backward-compatible with legacy array payloads).
+- **Download**: `Markdown (Table)` (`.md`), `Markdown (List)` (`.md`), `JSON` (`.json`), `Plain Text` (`.txt`), and `CSV` (`.csv`).
+- `refreshNotes` returns `lastRefreshedAt`, `insertFormat`, and preserves `publicURL` on published notes.
 
-If the UUID is missing, the plugin will fall back to creating a new note.
-
----
-
-## 📊 Test Results
-
-```
-✅ PASS  test/formatter.test.js
-✅ PASS  test/main.test.js
-✅ PASS  test/embed.test.js
-✅ PASS  test/actions.test.js
-
-Test Suites: 4 passed, 4 total
-Tests:       25 passed, 25 total
-```
+### 6. Verification
+- **Unit tests** (`test/embed.test.js` + full plugin suite): `node --experimental-vm-modules node_modules/jest/bin/jest.js anp-02-metadata/test --verbose` → **5/5 suites, 27/27 tests passed**.
+- **Bundle**: `node esbuild.js 02` → `anp-02-metadata/build/metadata.compiled.js` (`102,828` bytes), wrapped in IIFE, returns `metadata_default`, no `export default` or `module.exports`.
 
 ---
 
-## 📦 Updated Files
-
-| File | Changes |
-|------|---------|
-| `metadata.js` | Broadened UUID detection, context logging, new note creation with proper tags |
-| `build/metadata.compiled.js` | Re-bundled distribution |
-
----
-
-## ✅ Summary
-
-- ✅ **Broad UUID detection** - Works across different Amplenote contexts
-- ✅ **Context logging** - Helps debug UUID detection issues
-- ✅ **Proper tag hierarchy** - New notes use `-reports/-metadata-reports`
-- ✅ **All 25 tests passing**
-- ✅ **Production bundle updated**
-
-The plugin is now more resilient and easier to debug if issues arise! 🚀
-
----
-
-I inspected the updated logic, and this is a meaningful improvement.
-
-### ✅ What is now better
-
-The `saveToNote` handler now tries several possible sources for the active note UUID:
-
-```js
-const targetUUID =
-    app.context?.noteUUID ||
-    app.context?.uuid ||
-    app.noteUUID ||
-    (typeof app.context?.getNoteUUID === "function"
-        ? await app.context.getNoteUUID()
-        : null);
-```
-
-This is a sensible defensive strategy because Amplenote exposes different context information depending on how a plugin is invoked (`noteOption`, `appOption`, `renderEmbed`, etc.). The official Plugin API documents `app.context`, `renderEmbed`, `onEmbedCall`, `app.navigate`, and `app.insertNoteContent`, but doesn't guarantee that every embed invocation will always include `noteUUID`. ([Amplenote][1])
-
-The added diagnostic logging:
-
-```js
-console.log("[Metadata] saveToNote app.context:", app.context);
-```
-
-is also useful during development since it lets you see exactly which context fields are available when the embed is launched.
-
----
-
-### ✅ Fallback behavior
-
-The fallback chain is now:
-
-1. Insert into current note via `insertNoteContent`
-2. Fall back to `replaceSelection`
-3. Create a new report note tagged `-reports/-metadata-reports`
-4. Navigate to the new note
-
-That's a reasonable progression and should cover the majority of runtime scenarios. The compiled file reflects this logic. 
-
----
-
-### One suggestion
-
-I would make one small refinement:
-
-Instead of
-
-```js
-app.noteUUID
-```
-
-I'd consider:
-
-```js
-app.context?.noteUUID
-```
-
-as the primary supported API.
-
-`app.noteUUID` is not documented in the public Plugin API, whereas `app.context` is the documented place for contextual information. If `app.noteUUID` happens to exist today, it's fine as a compatibility fallback, but I wouldn't rely on it as a primary API. ([Amplenote][1])
-
----
-
-### Another optional improvement
-
-For development builds, you could reduce console noise by only logging when no UUID is found:
-
-```js
-if (!targetUUID) {
-    console.debug("[Metadata] saveToNote context:", app.context);
-}
-```
-
-That keeps successful saves from filling the console while still giving you the information you need when the fallback path is triggered.
-
----
-
-## Current assessment
-
-At this point I'd consider the plugin essentially feature-complete:
-
-* ✅ Consistent report tags
-* ✅ Heart button removed
-* ✅ Robust `createNote()` handling
-* ✅ Multiple context detection paths
-* ✅ Graceful fallback to a new report note
-* ✅ Internal navigation after creation
-* ✅ Diagnostic logging for runtime verification
-
-**Overall rating: 9.9/10.**
-
-The remaining uncertainty isn't in the code itself—it's whether every Amplenote launch mode (sidebar embed, fullscreen embed, embedded in a note, etc.) exposes the same context. Your new logging is exactly the right mechanism to verify that during real-world testing.
-
-[1]: https://www.amplenote.com/help/developing_amplenote_plugins?utm_source=chatgpt.com "Plugin API Reference Documentation - Amplenote"
+## Future Improvements: Cache & On-Demand Strategy
+1. **Stale-while-revalidate**: Always render the cached vault immediately, and optionally show a subtle "Cache is >24h old — Refresh" indicator in the footer instead of auto-blocking on startup.
+2. **Batch concurrency limits**: For `empty_content_only` and `published_only` in `lib/filters.js`, switch from sequential `for` loops to small concurrent batches (e.g., 8–10 notes at a time) so large notebooks finish significantly faster without overwhelming the runtime.
+3. **Optional IndexedDB persistence for on-demand groups**: Currently on-demand results are cached in memory for the current session only; persisting them with short TTLs (e.g., 15–60 min) avoids repeat scans when closing and reopening the sidebar frequently.
