@@ -143,12 +143,16 @@ async function getNotes(app, inputs) {
   }
   return processMethod3(app, inputs);
 }
+async function fetchDeduplicatedNotes(app, group, tagNames, nameFilter) {
+  const tagsArray = parseTagsArray(tagNames);
+  const notes = tagsArray.length > 0 ? (await Promise.all(tagsArray.map((tag) => app.filterNotes({ tag, group, query: nameFilter })))).flat() : await app.filterNotes({ group, query: nameFilter });
+  const notesByUUID = new Map(notes.map((note) => [note.uuid, note]));
+  return Array.from(notesByUUID.values());
+}
+var PUBLIC_URL_CONCURRENCY = 10;
 async function processMethod1(app, inputs) {
   const { tagNames, nameFilter, sortOption, sortTagOption, sortTags, insertFormat } = inputs;
-  const tagsArray = parseTagsArray(tagNames);
-  let notes = tagsArray.length > 0 ? (await Promise.all(tagsArray.map((tag) => app.filterNotes({ tag, group: "^vault", query: nameFilter })))).flat() : await app.filterNotes({ group: "^vault", query: nameFilter });
-  const notesByUUID = new Map(notes.map((note) => [note.uuid, note]));
-  notes = Array.from(notesByUUID.values());
+  const notes = await fetchDeduplicatedNotes(app, "^vault", tagNames, nameFilter);
   notes.forEach((note) => {
     if (!note.name) note.name = "Untitled Note";
     if (!note.tags) note.tags = [];
@@ -164,7 +168,26 @@ async function processMethod1(app, inputs) {
     notes.sort((a, b) => b.name.localeCompare(a.name, void 0, { numeric: true, sensitivity: "base" }));
   }
   let results = /* @__PURE__ */ new Set();
+  const seenTags = /* @__PURE__ */ new Set();
   const publicResults = [];
+  if (insertFormat === "published_only") {
+    for (let i = 0; i < notes.length; i += PUBLIC_URL_CONCURRENCY) {
+      const batch = notes.slice(i, i + PUBLIC_URL_CONCURRENCY);
+      const resolved = await Promise.all(batch.map(async (note) => {
+        try {
+          const publicURL = await app.getNotePublicURL({ uuid: note.uuid });
+          return publicURL ? { uuid: note.uuid, name: note.name, tags: [], publicURL } : null;
+        } catch (err) {
+          console.error(`[Metadata] getNotePublicURL failed for ${note.uuid}:`, err);
+          return null;
+        }
+      }));
+      for (const entry of resolved) {
+        if (entry) publicResults.push(entry);
+      }
+    }
+    return { results, publicResults };
+  }
   for (const note of notes) {
     const tags = sortTags ? [...note.tags || []].sort((a, b) => a.localeCompare(b, void 0, { numeric: true, sensitivity: "base" })) : note.tags || [];
     if (insertFormat === "both_table") {
@@ -172,16 +195,9 @@ async function processMethod1(app, inputs) {
     } else if (insertFormat === "names_only") {
       results.add({ uuid: note.uuid, name: note.name, tags: [] });
     } else if (insertFormat === "tags_only") {
-      tags.forEach((tag) => results.add({ uuid: "", name: tag, tags: [] }));
-    } else if (insertFormat === "published_only") {
-      try {
-        const publicURL = await app.getNotePublicURL({ uuid: note.uuid });
-        if (publicURL) {
-          publicResults.push({ uuid: note.uuid, name: note.name, tags: [], publicURL });
-        }
-      } catch (err) {
-        console.error(`[Metadata] getNotePublicURL failed for ${note.uuid}:`, err);
-      }
+      tags.forEach((tag) => {
+        if (tag) seenTags.add(tag);
+      });
     } else if (insertFormat === "raw_data") {
       results.add({ uuid: note.uuid, name: note.name, tags });
     } else if (insertFormat === "empty_names_only") {
@@ -195,17 +211,14 @@ async function processMethod1(app, inputs) {
     }
   }
   if (insertFormat === "tags_only") {
-    const sortedTags = Array.from(results).filter((item) => item && item.name).sort((a, b) => a.name.localeCompare(b.name, void 0, { numeric: true, sensitivity: "base" }));
+    const sortedTags = Array.from(seenTags).sort((a, b) => a.localeCompare(b, void 0, { numeric: true, sensitivity: "base" })).map((name) => ({ uuid: "", name, tags: [] }));
     results = new Set(sortedTags);
   }
   return { results, publicResults };
 }
 async function processMethod2(app, inputs) {
   const { tagNames, nameFilter } = inputs;
-  const tagsArray = parseTagsArray(tagNames);
-  let notes = tagsArray.length > 0 ? (await Promise.all(tagsArray.map((tag) => app.filterNotes({ tag, group: "^vault", query: nameFilter })))).flat() : await app.filterNotes({ group: "^vault", query: nameFilter });
-  const notesByUUID = new Map(notes.map((note) => [note.uuid, note]));
-  notes = Array.from(notesByUUID.values());
+  let notes = await fetchDeduplicatedNotes(app, "^vault", tagNames, nameFilter);
   if (nameFilter) {
     const lowerCaseFilter = nameFilter.toLowerCase();
     notes = notes.filter((note) => note.name && note.name.toLowerCase().includes(lowerCaseFilter));
@@ -233,11 +246,8 @@ async function processMethod2(app, inputs) {
 }
 async function processMethod3(app, inputs) {
   const { tagNames, nameFilter, insertFormat } = inputs;
-  const tagsArray = parseTagsArray(tagNames);
   const notesGroup = insertFormat;
-  let notes = tagsArray.length > 0 ? (await Promise.all(tagsArray.map((tag) => app.filterNotes({ tag, group: notesGroup, query: nameFilter })))).flat() : await app.filterNotes({ group: notesGroup, query: nameFilter });
-  const notesByUUID = new Map(notes.map((note) => [note.uuid, note]));
-  notes = Array.from(notesByUUID.values());
+  let notes = await fetchDeduplicatedNotes(app, notesGroup, tagNames, nameFilter);
   if (nameFilter) {
     const lowerCaseFilter = nameFilter.toLowerCase();
     notes = notes.filter((note) => note.name && note.name.toLowerCase().includes(lowerCaseFilter));
@@ -254,6 +264,15 @@ async function processMethod3(app, inputs) {
 }
 
 // anp-02-metadata/lib/formatter.js
+function csvCell(value) {
+  return `"${String(value ?? "").replace(/"/g, '""')}"`;
+}
+function extractMarkdownLink(text) {
+  const mdMatch = text.match(/^\[(.*?)\]\((https?:\/\/[^\s)]+)\)$/);
+  if (!mdMatch) return null;
+  const uuidMatch = mdMatch[2].match(/\/notes\/([a-zA-Z0-9-]+)/);
+  return { name: mdMatch[1], uuid: uuidMatch ? uuidMatch[1] : "" };
+}
 function generateOutput(results, publicResults, insertFormat) {
   const resultsArr = Array.from(results);
   const parseItem = (item) => {
@@ -268,33 +287,15 @@ function generateOutput(results, publicResults, insertFormat) {
     const cleanRow = String(item).trim();
     const parts = cleanRow.split("|");
     if (parts.length >= 3) {
-      let cellName = parts[1] ? parts[1].trim() : "";
+      const cellName = parts[1] ? parts[1].trim() : "";
       const cellTags = parts[2] ? parts[2].trim().split(", ").map((t) => t.trim()).filter(Boolean) : [];
-      const mdMatch = cellName.match(/^\[(.*?)\]\((https?:\/\/[^\s)]+)\)$/);
-      if (mdMatch) {
-        const uuidMatch = mdMatch[2].match(/\/notes\/([a-zA-Z0-9-]+)/);
-        return {
-          name: mdMatch[1],
-          uuid: uuidMatch ? uuidMatch[1] : "",
-          tags: cellTags,
-          publicURL: parts[2] ? parts[2].trim() : ""
-        };
-      }
-      return {
-        name: cellName,
-        uuid: "",
-        tags: cellTags,
-        publicURL: parts[2] ? parts[2].trim() : ""
-      };
+      const publicURL = parts[2] ? parts[2].trim() : "";
+      const md2 = extractMarkdownLink(cellName);
+      return md2 ? { name: md2.name, uuid: md2.uuid, tags: cellTags, publicURL } : { name: cellName, uuid: "", tags: cellTags, publicURL };
     }
-    let displayRow = cleanRow;
-    if (displayRow.startsWith("- ")) displayRow = displayRow.slice(2).trim();
-    const mdLinkMatch = displayRow.match(/^\[(.*?)\]\((https?:\/\/[^\s)]+)\)$/);
-    if (mdLinkMatch) {
-      const uuidMatch = mdLinkMatch[2].match(/\/notes\/([a-zA-Z0-9-]+)/);
-      return { name: mdLinkMatch[1], uuid: uuidMatch ? uuidMatch[1] : "", tags: [], publicURL: "" };
-    }
-    return { name: displayRow, uuid: "", tags: [], publicURL: "" };
+    const displayRow = cleanRow.startsWith("- ") ? cleanRow.slice(2).trim() : cleanRow;
+    const md = extractMarkdownLink(displayRow);
+    return md ? { name: md.name, uuid: md.uuid, tags: [], publicURL: "" } : { name: displayRow, uuid: "", tags: [], publicURL: "" };
   };
   if (insertFormat === "both_table" || insertFormat === "empty_names_only" || insertFormat === "empty_tags_only") {
     const rows2 = resultsArr.map((item) => {
@@ -306,15 +307,13 @@ function generateOutput(results, publicResults, insertFormat) {
     const resultCSV2 = "Note Name,Tags\n" + resultsArr.map((item) => {
       const parsed = parseItem(item);
       const nameField = typeof item === "string" && item.includes("[") ? item.split("|")[1].trim() : parsed.name;
-      return `"${nameField.replace(/"/g, '""')}","${parsed.tags.join(", ").replace(/"/g, '""')}"`;
+      return `${csvCell(nameField)},${csvCell(parsed.tags.join(", "))}`;
     }).join("\n");
     return { resultText: resultText2, resultCSV: resultCSV2 };
   }
   if (insertFormat === "published_only") {
     const rows2 = publicResults.map((item) => {
-      if (typeof item === "string") {
-        return item;
-      }
+      if (typeof item === "string") return item;
       const parsed = parseItem(item);
       const link = parsed.uuid ? `[${parsed.name}](https://www.amplenote.com/notes/${parsed.uuid})` : parsed.name;
       const publicLink = parsed.publicURL ? `[${parsed.publicURL}](${parsed.publicURL})` : "";
@@ -325,16 +324,12 @@ function generateOutput(results, publicResults, insertFormat) {
       if (typeof item === "string") {
         const parts = item.split("|");
         if (parts.length >= 3) {
-          const name = parts[1].trim();
-          const url = parts[2].trim();
-          return `"${name.replace(/"/g, '""')}","${url.replace(/"/g, '""')}"`;
+          return `${csvCell(parts[1].trim())},${csvCell(parts[2].trim())}`;
         }
         return "";
       }
       const parsed = parseItem(item);
-      const nameField = parsed.name;
-      const urlField = parsed.publicURL;
-      return `"${nameField.replace(/"/g, '""')}","${urlField.replace(/"/g, '""')}"`;
+      return `${csvCell(parsed.name)},${csvCell(parsed.publicURL)}`;
     }).join("\n");
     return { resultText: resultText2, resultCSV: resultCSV2 };
   }
@@ -347,16 +342,13 @@ function generateOutput(results, publicResults, insertFormat) {
       return typeof item === "string" ? item : parsed.name;
     });
     const resultText2 = rows2.join("\n");
-    const resultCSV2 = rows2.map((item) => `"${item.replace(/"/g, '""')}"`).join("\n");
+    const resultCSV2 = rows2.map(csvCell).join("\n");
     return { resultText: resultText2, resultCSV: resultCSV2 };
   }
   if (insertFormat === "tags_only") {
-    const rows2 = resultsArr.map((item) => {
-      const parsed = parseItem(item);
-      return parsed.name;
-    });
+    const rows2 = resultsArr.map((item) => parseItem(item).name);
     const resultText2 = rows2.join("\n");
-    const resultCSV2 = rows2.map((item) => `"${item.replace(/"/g, '""')}"`).join("\n");
+    const resultCSV2 = rows2.map(csvCell).join("\n");
     return { resultText: resultText2, resultCSV: resultCSV2 };
   }
   const rows = resultsArr.map((item) => {
@@ -364,15 +356,15 @@ function generateOutput(results, publicResults, insertFormat) {
     if (insertFormat === "raw_data") {
       return `${parsed.name} | ${parsed.uuid} | ${parsed.tags.join(", ")}`;
     }
-    return `- [${parsed.name}](https://www.amplenote.com/notes/${parsed.uuid})`;
+    return parsed.uuid ? `- [${parsed.name}](https://www.amplenote.com/notes/${parsed.uuid})` : `- ${parsed.name}`;
   });
   const resultText = rows.join("\n");
   const resultCSV = resultsArr.map((item) => {
     const parsed = parseItem(item);
     if (insertFormat === "raw_data") {
-      return `"${parsed.name.replace(/"/g, '""')}","${parsed.uuid}","${parsed.tags.join(", ").replace(/"/g, '""')}"`;
+      return `${csvCell(parsed.name)},${csvCell(parsed.uuid)},${csvCell(parsed.tags.join(", "))}`;
     }
-    return `"[${parsed.name.replace(/"/g, '""')}](https://www.amplenote.com/notes/${parsed.uuid})"`;
+    return csvCell(parsed.uuid ? `[${parsed.name}](https://www.amplenote.com/notes/${parsed.uuid})` : parsed.name);
   }).join("\n");
   return { resultText, resultCSV };
 }
@@ -404,7 +396,15 @@ async function handleAction(app, resultText, resultCSV, insertOption, filename, 
     let contentToInsert = resultText;
     if (outputMode === "sentence" && insertOption === "current_note") {
       const lines = resultText.split("\n");
+      let inSummary = false;
       const sentenceLines = lines.map((line) => {
+        if (line.startsWith("### Report Details:")) {
+          inSummary = true;
+          return line;
+        }
+        if (inSummary) return line;
+        if (/^\|[\s|:-]+\|$/.test(line.trim())) return line;
+        if (line === "| Note Name | Tags |" || line === "| Notes | Public URL |") return line;
         if (line.startsWith("- ") || line.startsWith("| ")) {
           return `${line} /`;
         }
@@ -413,19 +413,25 @@ async function handleAction(app, resultText, resultCSV, insertOption, filename, 
       contentToInsert = sentenceLines.join("\n");
     }
     if (insertOption === "current_note") {
+      if (!app.context || typeof app.context.replaceSelection !== "function") {
+        throw new Error("Cannot insert into current note: app.context.replaceSelection is unavailable.");
+      }
       await app.context.replaceSelection(contentToInsert);
     } else if (insertOption === "new_note") {
-      const noteUUID = await app.createNote(`${filename}`, ["-reports/-metadata-reports"]);
+      const created = await app.createNote(`${filename}`, ["-reports/-metadata-reports"]);
+      const noteUUID = typeof created === "string" ? created : created ? created.uuid : null;
       if (!noteUUID) {
         throw new Error("Failed to create a new note. The returned note UUID was empty.");
       }
-      await app.insertContent({ uuid: noteUUID }, contentToInsert);
+      await app.insertNoteContent({ uuid: noteUUID }, contentToInsert);
     } else if (insertOption === "download_md") {
       downloadFile(contentToInsert, `${filename}.md`, "text/markdown;charset=utf-8");
     } else if (insertOption === "download_csv") {
       downloadFile(resultCSV, `${filename}.csv`, "text/csv;charset=utf-8");
     } else if (insertOption === "download_txt") {
       downloadFile(contentToInsert, `${filename}.txt`, "text/plain;charset=utf-8");
+    } else {
+      throw new Error(`Unsupported insertOption: "${insertOption}"`);
     }
   } catch (err) {
     console.error("[Metadata] handleAction failed:", err);
@@ -444,7 +450,7 @@ function downloadFile(content, filename, type) {
 }
 
 // anp-02-metadata/lib/main.js
-var TABLE_FORMATS = /* @__PURE__ */ new Set(["both_table", "empty_names_only", "empty_tags_only", "published_only"]);
+var FILTER_REQUIRED_FORMATS = /* @__PURE__ */ new Set(["both_table", "names_only", "tags_only", "raw_data"]);
 async function runMetadataPlugin(app) {
   try {
     const settings = app.settings || {};
@@ -484,7 +490,7 @@ async function runMetadataPlugin(app) {
       return;
     }
     const hasFilter = tagNames || nameFilter || sortOption || sortTagOption || sortTags;
-    if (!hasFilter) {
+    if (FILTER_REQUIRED_FORMATS.has(insertFormat) && !hasFilter) {
       app.alert("Note: At least one of the Optional Items (tagNames, nameFilter, sortOption, sortTagOption, or sortTags) must be selected");
       return;
     }
@@ -493,9 +499,7 @@ async function runMetadataPlugin(app) {
     const { results, publicResults } = await getNotes(app, inputs);
     const { resultText, resultCSV } = generateOutput(results, publicResults, insertFormat);
     const filename = generateFilename();
-    const rawContent = insertOption === "download_csv" ? resultCSV : resultText;
-    const rawLineCount = rawContent.split("\n").length;
-    const lineCount = TABLE_FORMATS.has(insertFormat) ? rawLineCount - 2 : rawLineCount;
+    const lineCount = insertFormat === "published_only" ? publicResults.length : results.size;
     const summaryObject = {
       lineCount,
       tagNames,
@@ -517,16 +521,8 @@ async function runMetadataPlugin(app) {
   }
 }
 
-// anp-02-metadata/lib/embed.js
-function renderMetadataEmbed(app) {
-  return `
-<!DOCTYPE html>
-<html lang="en" data-theme="midnight">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Metadata Dashboard</title>
-<style>
+// anp-02-metadata/lib/embed/styles.js
+var EMBED_STYLES = `
   /* 8 curated themes: 4 Light + 4 Dark */
   :root, [data-theme="midnight"] {
     --bg-primary: #0f172a;
@@ -1691,9 +1687,10 @@ function renderMetadataEmbed(app) {
       grid-auto-columns: minmax(195px, 240px);
     }
   }
-</style>
-</head>
-<body>
+`;
+
+// anp-02-metadata/lib/embed/template.js
+var EMBED_TEMPLATE = `
 
 <header class="topbar">
   <div class="topbar-left">
@@ -1940,10 +1937,10 @@ function renderMetadataEmbed(app) {
   <div class="tag-popover-title">Tags</div>
   <div id="tagPopoverList" class="tag-popover-list"></div>
 </div>
+`;
 
-<script>
-  (function() {
-    const THEMES = [
+// anp-02-metadata/lib/embed/scriptState.js
+var EMBED_SCRIPT_STATE = `    const THEMES = [
       { id: "light", name: "Clean Daylight", icon: "\u2600\uFE0F", type: "light" },
       { id: "sepia", name: "Sepia Parchment", icon: "\u{1F4DC}", type: "light" },
       { id: "matcha", name: "Matcha Latte", icon: "\u{1F375}", type: "light" },
@@ -2052,723 +2049,10 @@ function renderMetadataEmbed(app) {
 
     let db = null;
     let noticeTimer = null;
+`;
 
-    // \u2500\u2500 Helpers \u2500\u2500
-    function formatTimestamp(ts) {
-      if (!ts) return "Never";
-      try {
-        return new Date(ts).toLocaleString(undefined, {
-          year: "numeric",
-          month: "short",
-          day: "2-digit",
-          hour: "2-digit",
-          minute: "2-digit",
-          second: "2-digit"
-        });
-      } catch {
-        return String(ts);
-      }
-    }
-
-    function normalizeNotes(arr) {
-      if (!Array.isArray(arr)) return [];
-      return arr.map(n => ({
-        uuid: n.uuid || "",
-        name: (n.name && String(n.name).trim()) ? String(n.name).trim() : "Untitled Note",
-        tags: Array.isArray(n.tags) ? n.tags.filter(Boolean) : [],
-        publicURL: n.publicURL || ""
-      }));
-    }
-
-    function setProgress(pct) {
-      const el = document.getElementById("progressBar");
-      if (el) el.style.width = Math.max(0, Math.min(100, pct)) + "%";
-    }
-
-    function debounce(fn, waitMs) {
-      let timer = null;
-      return function(...args) {
-        if (timer) clearTimeout(timer);
-        timer = setTimeout(() => fn.apply(this, args), waitMs);
-      };
-    }
-
-    function countUniqueTags(notes) {
-      const s = new Set();
-      (notes || []).forEach(n => (n.tags || []).forEach(t => s.add(t)));
-      return s.size;
-    }
-
-    function showNotice(title, message, options = {}) {
-      const backdrop = document.getElementById("workModalBackdrop");
-      const box = document.getElementById("workNotice");
-      const spinner = document.getElementById("workNoticeSpinner");
-      const statusIcon = document.getElementById("workNoticeStatusIcon");
-      const tEl = document.getElementById("workNoticeTitle");
-      const mEl = document.getElementById("workNoticeMsg");
-      const statsEl = document.getElementById("workStats");
-      const actionsEl = document.getElementById("workNoticeActions");
-      const okBtn = document.getElementById("workNoticeOk");
-      if (noticeTimer) { clearTimeout(noticeTimer); noticeTimer = null; }
-
-      tEl.textContent = title;
-      mEl.textContent = message;
-
-      const isDone = options.state === "done";
-      const isError = options.state === "error";
-      box.classList.toggle("is-done", isDone);
-      box.classList.toggle("is-error", isError);
-
-      if (isDone || isError || options.spinner === false) {
-        spinner.style.display = "none";
-        statusIcon.style.display = "inline";
-        statusIcon.textContent = isError ? "!" : "\u2713";
-      } else {
-        spinner.style.display = "block";
-        statusIcon.style.display = "none";
-      }
-
-      if (Array.isArray(options.stats) && options.stats.length) {
-        statsEl.replaceChildren();
-        options.stats.forEach(st => {
-          const card = document.createElement("div");
-          card.className = "work-stat-card";
-          const lbl = document.createElement("div");
-          lbl.className = "work-stat-label";
-          lbl.textContent = st.label;
-          const val = document.createElement("div");
-          val.className = "work-stat-value";
-          val.textContent = String(st.value);
-          val.title = String(st.value);
-          card.append(lbl, val);
-          statsEl.appendChild(card);
-        });
-        statsEl.classList.add("visible");
-      } else {
-        statsEl.classList.remove("visible");
-      }
-
-      const showOk = Boolean(options.showOk || isDone || isError);
-      actionsEl.classList.toggle("visible", showOk);
-      backdrop.classList.add("visible");
-      if (showOk && okBtn) {
-        setTimeout(() => okBtn.focus(), 20);
-      }
-    }
-
-    function hideNotice() {
-      const backdrop = document.getElementById("workModalBackdrop");
-      if (backdrop) backdrop.classList.remove("visible");
-    }
-
-    document.getElementById("workNoticeOk").addEventListener("click", hideNotice);
-    document.addEventListener("keydown", e => {
-      const backdrop = document.getElementById("workModalBackdrop");
-      const actionsEl = document.getElementById("workNoticeActions");
-      if (backdrop.classList.contains("visible") && actionsEl.classList.contains("visible") && (e.key === "Escape" || e.key === "Enter")) {
-        e.preventDefault();
-        hideNotice();
-      }
-    });
-
-    // \u2500\u2500 Theme (4 Light + 4 Dark) \u2014 instant switch via theme-switching class \u2500\u2500
-    function applyTheme(idx, spin = false) {
-      state.themeIdx = ((idx % THEMES.length) + THEMES.length) % THEMES.length;
-      const theme = THEMES[state.themeIdx];
-      const root = document.documentElement;
-      root.classList.add("theme-switching");
-      root.setAttribute("data-theme", theme.id);
-      const btn = document.getElementById("themeBtn");
-      if (btn) {
-        btn.title = "Theme: " + theme.icon + " " + theme.name + " (" + theme.type + ") \u2014 Click to cycle";
-        if (spin) {
-          btn.classList.remove("spinning");
-          void btn.offsetWidth;
-          btn.classList.add("spinning");
-        }
-      }
-      const ft = document.getElementById("footerTheme");
-      if (ft) ft.innerHTML = 'Theme: <strong>' + theme.icon + ' ' + theme.name + '</strong>';
-      try { localStorage.setItem(CACHE_KEY_THEME, theme.id); } catch {}
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => root.classList.remove("theme-switching"));
-      });
-    }
-
-    (function initTheme() {
-      try {
-        const saved = localStorage.getItem(CACHE_KEY_THEME);
-        const found = THEMES.findIndex(t => t.id === saved);
-        applyTheme(found >= 0 ? found : 4, false);
-      } catch {
-        applyTheme(4, false);
-      }
-    })();
-
-    document.getElementById("themeBtn").addEventListener("click", () => {
-      applyTheme(state.themeIdx + 1, true);
-    });
-
-    // \u2500\u2500 Sidebar Toggle & Collapsible Sections \u2500\u2500
-    function syncSidebar() {
-      const sb = document.getElementById("sidebar");
-      const bd = document.getElementById("sidebarBackdrop");
-      sb.classList.toggle("hidden", !state.sidebarOpen);
-      bd.classList.toggle("visible", state.sidebarOpen && window.innerWidth <= 760);
-    }
-    syncSidebar();
-
-    document.getElementById("sidebarToggleBtn").addEventListener("click", () => {
-      state.sidebarOpen = !state.sidebarOpen;
-      syncSidebar();
-    });
-    document.getElementById("sidebarBackdrop").addEventListener("click", () => {
-      state.sidebarOpen = false;
-      syncSidebar();
-    });
-
-    document.querySelectorAll("[data-toggle-section]").forEach(head => {
-      head.addEventListener("click", () => {
-        const id = head.getAttribute("data-toggle-section");
-        const sec = document.getElementById(id);
-        if (!sec) return;
-        const collapsed = sec.classList.toggle("is-collapsed");
-        const arrow = head.querySelector(".side-title span");
-        if (arrow) arrow.textContent = collapsed ? "\u25B8" : "\u25BE";
-      });
-    });
-
-    // \u2500\u2500 Build Group Chips (anp-04-url-search-gui style) \u2500\u2500
-    (function renderGroupCategories() {
-      const root = document.getElementById("groupCats");
-      const frag = document.createDocumentFragment();
-      GROUP_CATEGORIES.forEach(cat => {
-        const lbl = document.createElement("div");
-        lbl.className = "group-cat-label";
-        lbl.textContent = cat.label;
-        frag.appendChild(lbl);
-
-        const wrap = document.createElement("div");
-        wrap.className = "chip-wrap";
-        cat.items.forEach(item => {
-          const btn = document.createElement("button");
-          btn.type = "button";
-          btn.className = "filter-chip ondemand";
-          btn.setAttribute("data-group", item.value);
-          btn.title = "On-demand group: " + item.label;
-          btn.textContent = item.label;
-          wrap.appendChild(btn);
-        });
-        frag.appendChild(wrap);
-      });
-      root.appendChild(frag);
-    })();
-
-    // \u2500\u2500 Keyword Boolean Evaluator \u2500\u2500
-    function matchesKeyword(note, rawQuery, exactMatch) {
-      const q = (rawQuery || "").trim();
-      if (!q) return true;
-      const haystack = (note.name + " " + (note.tags || []).join(" ")).toLowerCase();
-
-      if (exactMatch) {
-        return haystack.includes(q.replace(/^"+|"+$/g, "").toLowerCase());
-      }
-
-      // Split by OR first (lower precedence)
-      const orClauses = q.split(/s+ORs+/i).map(s => s.trim()).filter(Boolean);
-      return orClauses.some(clause => {
-        // Tokenize phrases, NOT terms, AND keywords
-        const tokens = [];
-        const re = /"([^"]+)"|S+/g;
-        let m;
-        while ((m = re.exec(clause)) !== null) {
-          tokens.push(m[1] !== undefined ? m[1] : m[0]);
-        }
-        let negateNext = false;
-        for (const tok of tokens) {
-          if (/^AND$/i.test(tok)) continue;
-          if (/^NOT$/i.test(tok)) { negateNext = true; continue; }
-          const term = tok.toLowerCase();
-          const hit = haystack.includes(term);
-          if (negateNext ? hit : !hit) return false;
-          negateNext = false;
-        }
-        return true;
-      });
-    }
-
-    // \u2500\u2500 Tag Tree (from anp-08-gallery) \u2500\u2500
-    function rebuildTagTreeCache() {
-      const root = { name: "", full: "", count: 0, children: new Map() };
-      let untaggedCount = 0;
-
-      state.activeNotes.forEach(note => {
-        if (!note.tags || !note.tags.length) {
-          untaggedCount++;
-          return;
-        }
-        const seen = new Set();
-        note.tags.forEach(tag => {
-          const parts = String(tag).split("/").filter(Boolean);
-          let node = root;
-          let path = "";
-          parts.forEach(part => {
-            path = path ? path + "/" + part : part;
-            if (!node.children.has(part)) {
-              node.children.set(part, { name: part, full: path, count: 0, children: new Map() });
-            }
-            node = node.children.get(part);
-            if (!seen.has(path)) {
-              node.count++;
-              seen.add(path);
-            }
-          });
-        });
-      });
-
-      state.tagTreeRoot = root;
-      state.untaggedCount = untaggedCount;
-    }
-
-    function hasDescendantMatch(node, query) {
-      for (const c of node.children.values()) {
-        if (c.full.toLowerCase().includes(query) || hasDescendantMatch(c, query)) return true;
-      }
-      return false;
-    }
-
-    function toggleSelectedTag(tagPath, isExclude = false) {
-      if (isExclude) {
-        state.selectedTags.delete(tagPath);
-        if (state.excludedTags.has(tagPath)) state.excludedTags.delete(tagPath);
-        else state.excludedTags.add(tagPath);
-      } else {
-        state.excludedTags.delete(tagPath);
-        if (state.tagMode === "FREE") {
-          if (state.selectedTags.has(tagPath) && state.selectedTags.size === 1) {
-            state.selectedTags.clear();
-          } else {
-            state.selectedTags.clear();
-            state.selectedTags.add(tagPath);
-          }
-        } else {
-          if (state.selectedTags.has(tagPath)) state.selectedTags.delete(tagPath);
-          else state.selectedTags.add(tagPath);
-        }
-      }
-      renderTagTree();
-      applyFiltersAndRender();
-    }
-
-    function collectFolderPaths(node, out) {
-      node.children.forEach(child => {
-        if (child.children.size > 0) {
-          out.add(child.full);
-          collectFolderPaths(child, out);
-        }
-      });
-    }
-
-    function renderTagTree() {
-      const container = document.getElementById("tagTree");
-      container.replaceChildren();
-      if (!state.tagTreeRoot) rebuildTagTreeCache();
-      const q = state.tagSearch.trim().toLowerCase();
-
-      function addRow(label, count, depth, isSelected, isExcluded, onClick, onExclude, caretText, onCaret) {
-        const row = document.createElement("div");
-        row.className = "tree-row" + (isSelected ? " selected" : "") + (isExcluded ? " is-excluded" : "");
-        row.style.paddingLeft = (6 + depth * 12) + "px";
-        row.setAttribute("role", "treeitem");
-        row.setAttribute("aria-selected", isSelected ? "true" : "false");
-        row.tabIndex = 0;
-
-        const caret = document.createElement("span");
-        caret.className = "caret";
-        caret.textContent = caretText || "";
-        if (onCaret) {
-          caret.setAttribute("role", "button");
-          caret.addEventListener("click", e => { e.stopPropagation(); onCaret(); });
-        }
-
-        const text = document.createElement("span");
-        text.className = "label";
-        text.textContent = (isExcluded ? "\u2212 " : "") + label;
-        text.title = label + " (" + count + " notes)" + (onExclude ? " \xB7 Right-click to exclude" : "");
-
-        const cnt = document.createElement("span");
-        cnt.className = "count";
-        cnt.textContent = String(count);
-
-        row.append(caret, text, cnt);
-        row.addEventListener("click", e => {
-          if (onExclude && e.altKey) { e.preventDefault(); onExclude(); return; }
-          onClick();
-        });
-        if (onExclude) {
-          row.addEventListener("contextmenu", e => { e.preventDefault(); onExclude(); });
-        }
-        row.addEventListener("keydown", e => {
-          if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onClick(); }
-        });
-        container.appendChild(row);
-      }
-
-      addRow("All Notes", state.activeNotes.length, 0, state.selectedTags.size === 0 && state.excludedTags.size === 0, false, () => {
-        state.selectedTags.clear();
-        state.excludedTags.clear();
-        renderTagTree();
-        applyFiltersAndRender();
-      }, null);
-
-      if (state.untaggedCount > 0) {
-        addRow("Untagged", state.untaggedCount, 0, state.selectedTags.has("__untagged__"), state.excludedTags.has("__untagged__"), () => {
-          toggleSelectedTag("__untagged__", false);
-        }, () => {
-          toggleSelectedTag("__untagged__", true);
-        });
-      }
-
-      function walk(node, depth) {
-        const sorted = [...node.children.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
-        sorted.forEach(child => {
-          const hasChildren = child.children.size > 0;
-          const matchesSelf = !q || child.full.toLowerCase().includes(q);
-          const isExpanded = Boolean(q) || state.expandedNodes.has(child.full);
-          const anyChildMatch = q && hasDescendantMatch(child, q);
-          if (q && !matchesSelf && !anyChildMatch) return;
-
-          addRow(
-            child.name,
-            child.count,
-            depth,
-            state.selectedTags.has(child.full),
-            state.excludedTags.has(child.full),
-            () => toggleSelectedTag(child.full, false),
-            () => toggleSelectedTag(child.full, true),
-            hasChildren ? (isExpanded ? "\u25BE" : "\u25B8") : "",
-            hasChildren ? () => {
-              if (state.expandedNodes.has(child.full)) state.expandedNodes.delete(child.full);
-              else state.expandedNodes.add(child.full);
-              renderTagTree();
-            } : null
-          );
-          if (hasChildren && isExpanded) walk(child, depth + 1);
-        });
-      }
-
-      walk(state.tagTreeRoot, 1);
-
-      const totalTagFilters = state.selectedTags.size + state.excludedTags.size;
-      const badge = document.getElementById("tagFilterBadge");
-      if (badge) {
-        badge.textContent = totalTagFilters ? totalTagFilters + " active" : "All";
-        badge.classList.toggle("has-active", totalTagFilters > 0);
-      }
-    }
-
-    function noteMatchesSingleTag(tags, sel) {
-      if (sel === "__untagged__") return tags.length === 0;
-      if (state.excludeSubtags) return tags.some(t => t === sel);
-      return tags.some(t => t === sel || t.startsWith(sel + "/"));
-    }
-
-    function noteMatchesSelectedTags(note) {
-      const tags = note.tags || [];
-      if (state.excludedTags.size > 0) {
-        for (const ex of state.excludedTags) {
-          if (noteMatchesSingleTag(tags, ex)) return false;
-        }
-      }
-      if (!state.selectedTags.size) return true;
-      const selected = Array.from(state.selectedTags);
-      if (state.tagMode === "AND") return selected.every(sel => noteMatchesSingleTag(tags, sel));
-      return selected.some(sel => noteMatchesSingleTag(tags, sel));
-    }
-
-    // \u2500\u2500 Filtering, Sorting & Rendering \u2500\u2500
-    function applyFiltersAndRender() {
-      let list = state.activeNotes.filter(note => {
-        if (state.quickView === "untitled" && note.name !== "Untitled Note") return false;
-        if (state.quickView === "untagged_local" && note.tags.length > 0) return false;
-        if (state.excludedGroupUUIDs && state.excludedGroupUUIDs.size > 0 && state.excludedGroupUUIDs.has(note.uuid)) return false;
-        if (!noteMatchesSelectedTags(note)) return false;
-        if (!matchesKeyword(note, state.keyword, state.exactMatch)) return false;
-        return true;
-      });
-
-      list = [...list];
-      switch (state.sortBy) {
-        case "name_desc":
-          list.sort((a, b) => b.name.localeCompare(a.name, undefined, { numeric: true, sensitivity: "base" }));
-          break;
-        case "tags_asc":
-          list.sort((a, b) => a.tags.join(", ").localeCompare(b.tags.join(", "), undefined, { numeric: true, sensitivity: "base" }));
-          break;
-        case "tags_desc":
-          list.sort((a, b) => b.tags.join(", ").localeCompare(a.tags.join(", "), undefined, { numeric: true, sensitivity: "base" }));
-          break;
-        case "tagcount_desc":
-          list.sort((a, b) => (b.tags.length - a.tags.length) || a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
-          break;
-        default:
-          list.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
-      }
-
-      state.filteredNotes = list;
-      renderPills(list);
-      renderActiveChips();
-      syncBadgesAndFooter();
-    }
-
-    function renderPills(list) {
-      const grid = document.getElementById("pillGrid");
-      const empty = document.getElementById("emptyState");
-      if (!list.length) {
-        grid.replaceChildren();
-        empty.classList.add("visible");
-        document.getElementById("emptyStateText").textContent = state.isLoading
-          ? "Loading notes\u2026"
-          : "No notes match your current filters.";
-        return;
-      }
-      empty.classList.remove("visible");
-
-      const frag = document.createDocumentFragment();
-      list.forEach(note => {
-        const pill = document.createElement("div");
-        pill.className = "note-pill";
-
-        const title = document.createElement("span");
-        title.className = "pill-title";
-        title.textContent = note.name;
-        title.title = note.name;
-        if (note.uuid) {
-          title.addEventListener("click", () => openNote(note.uuid));
-        }
-
-        const actions = document.createElement("div");
-        actions.className = "pill-actions";
-
-        // Tag icon (hover shows tag list popover)
-        const tagBtn = document.createElement("button");
-        tagBtn.type = "button";
-        tagBtn.className = "pill-icon-btn" + (note.tags.length ? " has-tags" : "");
-        tagBtn.setAttribute("aria-label", "View tags for " + note.name);
-        tagBtn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M20.59 13.41l-7.17 7.17a2 2 0 01-2.83 0L2 12V2h10l8.59 8.59a2 2 0 010 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>';
-        tagBtn.addEventListener("mouseenter", e => showTagPopover(e.currentTarget, note));
-        tagBtn.addEventListener("focus", e => showTagPopover(e.currentTarget, note));
-        tagBtn.addEventListener("mouseleave", hideTagPopover);
-        tagBtn.addEventListener("blur", hideTagPopover);
-
-        // Open link icon (side by side with tag icon)
-        const openBtn = document.createElement("button");
-        openBtn.type = "button";
-        openBtn.className = "pill-icon-btn";
-        openBtn.title = "Open note in Amplenote";
-        openBtn.setAttribute("aria-label", "Open " + note.name);
-        openBtn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>';
-        openBtn.addEventListener("click", e => {
-          e.stopPropagation();
-          if (note.uuid) openNote(note.uuid);
-        });
-
-        actions.append(tagBtn, openBtn);
-        pill.append(title, actions);
-        frag.appendChild(pill);
-      });
-
-      grid.replaceChildren(frag);
-    }
-
-    function openNote(uuid) {
-      if (window.callAmplenotePlugin) {
-        window.callAmplenotePlugin("navigateNote", { uuid }).catch(console.error);
-      }
-    }
-
-    // \u2500\u2500 Tag Hover Popover \u2500\u2500
-    const tagPopover = document.getElementById("tagPopover");
-    const tagPopoverList = document.getElementById("tagPopoverList");
-
-    function showTagPopover(anchor, note) {
-      tagPopoverList.replaceChildren();
-      const titleEl = tagPopover.querySelector(".tag-popover-title");
-      titleEl.textContent = note.tags.length ? ("Tags (" + note.tags.length + ")") : "Tags";
-
-      if (!note.tags.length) {
-        const span = document.createElement("span");
-        span.style.color = "var(--text-muted)";
-        span.textContent = "No tags assigned";
-        tagPopoverList.appendChild(span);
-      } else {
-        note.tags.forEach(t => {
-          const b = document.createElement("span");
-          b.className = "tag-badge";
-          b.textContent = "#" + t;
-          tagPopoverList.appendChild(b);
-        });
-      }
-
-      tagPopover.classList.add("visible");
-      const rect = anchor.getBoundingClientRect();
-      const popRect = tagPopover.getBoundingClientRect();
-      let left = rect.left + rect.width / 2 - popRect.width / 2;
-      left = Math.max(8, Math.min(window.innerWidth - popRect.width - 8, left));
-      let top = rect.top - popRect.height - 8;
-      if (top < 8) top = rect.bottom + 8;
-      tagPopover.style.left = left + "px";
-      tagPopover.style.top = top + "px";
-    }
-
-    function hideTagPopover() {
-      tagPopover.classList.remove("visible");
-    }
-
-    // \u2500\u2500 Active Filter Chips & Footer \u2500\u2500
-    function renderActiveChips() {
-      const wrap = document.getElementById("activeChips");
-      wrap.replaceChildren();
-
-      function addChip(label, onRemove, isExcluded = false) {
-        const chip = document.createElement("span");
-        chip.className = "active-pill" + (isExcluded ? " is-excluded" : "");
-        chip.textContent = label;
-        if (onRemove) {
-          const btn = document.createElement("button");
-          btn.type = "button";
-          btn.textContent = "\xD7";
-          btn.setAttribute("aria-label", "Remove " + label);
-          btn.addEventListener("click", onRemove);
-          chip.appendChild(btn);
-        }
-        wrap.appendChild(chip);
-      }
-
-      state.excludedGroups.forEach(grp => {
-        addChip("\u2212 Group: " + (ONDEMAND_LABELS[grp] || grp), () => {
-          state.excludedGroups.delete(grp);
-          applySelectedGroups(false);
-        }, true);
-      });
-
-      if (state.selectedGroups.size > 0) {
-        state.selectedGroups.forEach(grp => {
-          addChip("Group: " + (ONDEMAND_LABELS[grp] || grp), () => {
-            state.selectedGroups.delete(grp);
-            if (state.selectedGroups.size === 0) {
-              switchToBaseCache();
-            } else {
-              applySelectedGroups(false);
-            }
-          });
-        });
-        if (state.selectedGroups.size > 1) {
-          addChip("Mode: " + state.groupMode, null);
-        }
-      } else if (state.quickView !== "cached_all") {
-        addChip("View: " + (ONDEMAND_LABELS[state.quickView] || state.quickView), () => {
-          state.quickView = "cached_all";
-          switchToBaseCache();
-        });
-      }
-
-      if (state.keyword.trim()) {
-        addChip('Keyword: ' + state.keyword.trim(), () => {
-          state.keyword = "";
-          document.getElementById("keywordInput").value = "";
-          applyFiltersAndRender();
-        });
-      }
-
-      state.selectedTags.forEach(t => {
-        const label = t === "__untagged__" ? "Untagged" : ("#" + t);
-        addChip(label, () => {
-          state.selectedTags.delete(t);
-          renderTagTree();
-          applyFiltersAndRender();
-        });
-      });
-      state.excludedTags.forEach(t => {
-        const label = "\u2212 " + (t === "__untagged__" ? "Untagged" : ("#" + t));
-        addChip(label, () => {
-          state.excludedTags.delete(t);
-          renderTagTree();
-          applyFiltersAndRender();
-        }, true);
-      });
-    }
-
-    function syncBadgesAndFooter() {
-      const notesFilterCount = state.keyword.trim() ? 1 : 0;
-      const nBadge = document.getElementById("notesFilterBadge");
-      if (nBadge) {
-        nBadge.textContent = notesFilterCount + " active";
-        nBadge.classList.toggle("has-active", notesFilterCount > 0);
-      }
-
-      const gBadge = document.getElementById("groupFilterBadge");
-      if (gBadge) {
-        const gCount = state.selectedGroups.size + state.excludedGroups.size;
-        gBadge.textContent = gCount ? (gCount + " active") : "All";
-        gBadge.classList.toggle("has-active", gCount > 0);
-      }
-
-      const isMultiGroup = state.activeSource === "multi_group" && state.selectedGroups.size > 1;
-      const isLocalQuick = state.activeSource === "untitled" || state.activeSource === "untagged_local";
-      const isOnDemand = state.activeSource !== "both_table" && !isLocalQuick;
-      const isVolatile = isMultiGroup
-        ? Array.from(state.selectedGroups).some(g => VOLATILE_GROUPS.has(g))
-        : VOLATILE_GROUPS.has(state.activeSource);
-      const sourceText = isMultiGroup
-        ? ("Groups (" + state.selectedGroups.size + " \xB7 " + state.groupMode + ")")
-        : (isLocalQuick
-            ? ("Cached: " + (ONDEMAND_LABELS[state.activeSource] || state.activeSource))
-            : (isOnDemand
-                ? ((isVolatile ? "Live: " : "On-demand: ") + (ONDEMAND_LABELS[state.activeSource] || state.activeSource))
-                : "Cached Vault"));
-
-      const modePill = document.getElementById("modePill");
-      modePill.textContent = sourceText;
-      modePill.classList.toggle("is-ondemand", isOnDemand);
-      modePill.title = isOnDemand
-        ? (isVolatile
-            ? "Includes volatile live-status group(s) \u2014 fetched fresh on click"
-            : "Cached in IndexedDB after first visit \u2014 click Refresh to update")
-        : "Base vault metadata cached in IndexedDB";
-
-      const refreshedLabel = document.getElementById("footerRefreshedLabel");
-      if (refreshedLabel) {
-        refreshedLabel.textContent = isOnDemand
-          ? (isVolatile ? "Live fetched:" : "View refreshed:")
-          : "Last refreshed:";
-      }
-      document.getElementById("resultCountLabel").textContent = state.filteredNotes.length + " note" + (state.filteredNotes.length === 1 ? "" : "s");
-      document.getElementById("footerShowing").textContent = String(state.filteredNotes.length);
-      document.getElementById("footerTotal").textContent = String(state.activeNotes.length);
-      document.getElementById("footerRefreshed").textContent = formatTimestamp(state.activeRefreshedAt || state.lastRefreshedAt);
-      document.getElementById("footerSource").innerHTML = 'Source: <strong>' + sourceText + '</strong>';
-
-      // Sync active button highlights
-      document.querySelectorAll("[data-view]").forEach(btn => {
-        btn.classList.toggle("active", state.selectedGroups.size === 0 && state.excludedGroups.size === 0 && btn.getAttribute("data-view") === "cached_all");
-      });
-      document.querySelectorAll("[data-group]").forEach(btn => {
-        const grp = btn.getAttribute("data-group");
-        btn.classList.toggle("active", state.selectedGroups.has(grp));
-        btn.classList.toggle("is-excluded", state.excludedGroups.has(grp));
-      });
-    }
-
-    // \u2500\u2500 Horizontal Mouse Wheel Scrolling \u2500\u2500
-    document.getElementById("pillGridWrap").addEventListener("wheel", e => {
-      if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
-        e.currentTarget.scrollLeft += e.deltaY;
-        e.preventDefault();
-      }
-    }, { passive: false });
-
-    // \u2500\u2500 IndexedDB Cache (Base Vault Only) \u2500\u2500
+// anp-02-metadata/lib/embed/scriptCache.js
+var EMBED_SCRIPT_CACHE = `    // \u2500\u2500 IndexedDB Cache (Base Vault Only) \u2500\u2500
     function openCacheDB() {
       return new Promise(resolve => {
         try {
@@ -2781,7 +2065,8 @@ function renderMetadataEmbed(app) {
           };
           req.onsuccess = e => { db = e.target.result; resolve(db); };
           req.onerror = () => resolve(null);
-        } catch {
+        } catch (err) {
+          console.warn("[Metadata] IndexedDB open error:", err);
           resolve(null);
         }
       });
@@ -2802,14 +2087,15 @@ function renderMetadataEmbed(app) {
             }
           };
           req.onerror = () => resolve(null);
-        } catch {
+        } catch (err) {
+          console.warn("[Metadata] Base cache read error:", err);
           resolve(null);
         }
       });
     }
 
     function writeBaseCache(notes, timestamp) {
-      try { localStorage.setItem(CACHE_KEY_LAST_REFRESH, String(timestamp)); } catch {}
+      try { localStorage.setItem(CACHE_KEY_LAST_REFRESH, String(timestamp)); } catch (err) { console.warn("[Metadata] Failed to persist last refresh timestamp:", err); }
       if (!db || !db.objectStoreNames.contains(STORE_NAME)) return;
       try {
         const tx = db.transaction(STORE_NAME, "readwrite");
@@ -2839,7 +2125,8 @@ function renderMetadataEmbed(app) {
             }
           };
           req.onerror = () => resolve(null);
-        } catch {
+        } catch (err) {
+          console.warn("[Metadata] On-demand cache read error:", err);
           resolve(null);
         }
       });
@@ -3165,60 +2452,231 @@ function renderMetadataEmbed(app) {
       renderTagTree();
       applyFiltersAndRender();
     }
+`;
 
-    // \u2500\u2500 Event Wiring \u2500\u2500
-    document.getElementById("refreshBtn").addEventListener("click", () => {
-      if (state.activeSource === "both_table") {
-        fetchBaseVault("Refreshing metadata cache\u2026");
-      } else if (state.activeSource === "multi_group") {
-        applySelectedGroups(true);
-      } else {
-        fetchOnDemand(state.activeSource, true);
+// anp-02-metadata/lib/embed/scriptFilters.js
+var EMBED_SCRIPT_FILTERS = `    // \u2500\u2500 Keyword Boolean Evaluator \u2500\u2500
+    function matchesKeyword(note, rawQuery, exactMatch) {
+      const q = (rawQuery || "").trim();
+      if (!q) return true;
+      const haystack = (note.name + " " + (note.tags || []).join(" ")).toLowerCase();
+
+      if (exactMatch) {
+        return haystack.includes(q.replace(/^"+|"+$/g, "").toLowerCase());
       }
-    });
 
-    document.getElementById("sortSelect").addEventListener("change", e => {
-      state.sortBy = e.target.value;
-      applyFiltersAndRender();
-    });
-
-    const debouncedApplyFilters = debounce(() => applyFiltersAndRender(), 120);
-    document.getElementById("keywordInput").addEventListener("input", e => {
-      state.keyword = e.target.value;
-      debouncedApplyFilters();
-    });
-
-    document.getElementById("exactMatchChk").addEventListener("change", e => {
-      state.exactMatch = e.target.checked;
-      applyFiltersAndRender();
-    });
-
-    document.querySelectorAll(".op-btn").forEach(btn => {
-      btn.addEventListener("click", () => {
-        const input = document.getElementById("keywordInput");
-        const ins = btn.getAttribute("data-insert");
-        const start = input.selectionStart || input.value.length;
-        const end = input.selectionEnd || input.value.length;
-        input.value = input.value.slice(0, start) + ins + input.value.slice(end);
-        state.keyword = input.value;
-        input.focus();
-        applyFiltersAndRender();
+      // Split by OR first (lower precedence)
+      const orClauses = q.split(/s+ORs+/i).map(s => s.trim()).filter(Boolean);
+      return orClauses.some(clause => {
+        // Tokenize phrases, NOT terms, AND keywords
+        const tokens = [];
+        const re = /"([^"]+)"|S+/g;
+        let m;
+        while ((m = re.exec(clause)) !== null) {
+          tokens.push(m[1] !== undefined ? m[1] : m[0]);
+        }
+        let negateNext = false;
+        for (const tok of tokens) {
+          if (/^AND$/i.test(tok)) continue;
+          if (/^NOT$/i.test(tok)) { negateNext = true; continue; }
+          const term = tok.toLowerCase();
+          const hit = haystack.includes(term);
+          if (negateNext ? hit : !hit) return false;
+          negateNext = false;
+        }
+        return true;
       });
-    });
+    }
 
-    document.querySelectorAll("[data-view]").forEach(btn => {
-      btn.addEventListener("click", () => {
-        const view = btn.getAttribute("data-view");
-        state.activeGroup = "";
-        state.selectedGroups.clear();
-        state.quickView = view;
-        if (view === "empty_content_only" || view === "published_only") {
-          fetchOnDemand(view, false);
+    // \u2500\u2500 Tag Tree (from anp-08-gallery) \u2500\u2500
+    function rebuildTagTreeCache() {
+      const root = { name: "", full: "", count: 0, children: new Map() };
+      let untaggedCount = 0;
+
+      state.activeNotes.forEach(note => {
+        if (!note.tags || !note.tags.length) {
+          untaggedCount++;
+          return;
+        }
+        const seen = new Set();
+        note.tags.forEach(tag => {
+          const parts = String(tag).split("/").filter(Boolean);
+          let node = root;
+          let path = "";
+          parts.forEach(part => {
+            path = path ? path + "/" + part : part;
+            if (!node.children.has(part)) {
+              node.children.set(part, { name: part, full: path, count: 0, children: new Map() });
+            }
+            node = node.children.get(part);
+            if (!seen.has(path)) {
+              node.count++;
+              seen.add(path);
+            }
+          });
+        });
+      });
+
+      state.tagTreeRoot = root;
+      state.untaggedCount = untaggedCount;
+    }
+
+    function hasDescendantMatch(node, query) {
+      for (const c of node.children.values()) {
+        if (c.full.toLowerCase().includes(query) || hasDescendantMatch(c, query)) return true;
+      }
+      return false;
+    }
+
+    function toggleSelectedTag(tagPath, isExclude = false) {
+      if (isExclude) {
+        state.selectedTags.delete(tagPath);
+        if (state.excludedTags.has(tagPath)) state.excludedTags.delete(tagPath);
+        else state.excludedTags.add(tagPath);
+      } else {
+        state.excludedTags.delete(tagPath);
+        if (state.tagMode === "FREE") {
+          if (state.selectedTags.has(tagPath) && state.selectedTags.size === 1) {
+            state.selectedTags.clear();
+          } else {
+            state.selectedTags.clear();
+            state.selectedTags.add(tagPath);
+          }
         } else {
-          switchToBaseCache();
+          if (state.selectedTags.has(tagPath)) state.selectedTags.delete(tagPath);
+          else state.selectedTags.add(tagPath);
+        }
+      }
+      renderTagTree();
+      applyFiltersAndRender();
+    }
+
+    function collectFolderPaths(node, out) {
+      node.children.forEach(child => {
+        if (child.children.size > 0) {
+          out.add(child.full);
+          collectFolderPaths(child, out);
         }
       });
-    });
+    }
+
+    function renderTagTree() {
+      const container = document.getElementById("tagTree");
+      container.replaceChildren();
+      if (!state.tagTreeRoot) rebuildTagTreeCache();
+      const q = state.tagSearch.trim().toLowerCase();
+
+      function addRow(label, count, depth, isSelected, isExcluded, onClick, onExclude, caretText, onCaret) {
+        const row = document.createElement("div");
+        row.className = "tree-row" + (isSelected ? " selected" : "") + (isExcluded ? " is-excluded" : "");
+        row.style.paddingLeft = (6 + depth * 12) + "px";
+        row.setAttribute("role", "treeitem");
+        row.setAttribute("aria-selected", isSelected ? "true" : "false");
+        row.tabIndex = 0;
+
+        const caret = document.createElement("span");
+        caret.className = "caret";
+        caret.textContent = caretText || "";
+        if (onCaret) {
+          caret.setAttribute("role", "button");
+          caret.addEventListener("click", e => { e.stopPropagation(); onCaret(); });
+        }
+
+        const text = document.createElement("span");
+        text.className = "label";
+        text.textContent = (isExcluded ? "\u2212 " : "") + label;
+        text.title = label + " (" + count + " notes)" + (onExclude ? " \xB7 Right-click to exclude" : "");
+
+        const cnt = document.createElement("span");
+        cnt.className = "count";
+        cnt.textContent = String(count);
+
+        row.append(caret, text, cnt);
+        row.addEventListener("click", e => {
+          if (onExclude && e.altKey) { e.preventDefault(); onExclude(); return; }
+          onClick();
+        });
+        if (onExclude) {
+          row.addEventListener("contextmenu", e => { e.preventDefault(); onExclude(); });
+        }
+        row.addEventListener("keydown", e => {
+          if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onClick(); }
+        });
+        container.appendChild(row);
+      }
+
+      addRow("All Notes", state.activeNotes.length, 0, state.selectedTags.size === 0 && state.excludedTags.size === 0, false, () => {
+        state.selectedTags.clear();
+        state.excludedTags.clear();
+        renderTagTree();
+        applyFiltersAndRender();
+      }, null);
+
+      if (state.untaggedCount > 0) {
+        addRow("Untagged", state.untaggedCount, 0, state.selectedTags.has("__untagged__"), state.excludedTags.has("__untagged__"), () => {
+          toggleSelectedTag("__untagged__", false);
+        }, () => {
+          toggleSelectedTag("__untagged__", true);
+        });
+      }
+
+      function walk(node, depth) {
+        const sorted = [...node.children.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
+        sorted.forEach(child => {
+          const hasChildren = child.children.size > 0;
+          const matchesSelf = !q || child.full.toLowerCase().includes(q);
+          const isExpanded = Boolean(q) || state.expandedNodes.has(child.full);
+          const anyChildMatch = q && hasDescendantMatch(child, q);
+          if (q && !matchesSelf && !anyChildMatch) return;
+
+          addRow(
+            child.name,
+            child.count,
+            depth,
+            state.selectedTags.has(child.full),
+            state.excludedTags.has(child.full),
+            () => toggleSelectedTag(child.full, false),
+            () => toggleSelectedTag(child.full, true),
+            hasChildren ? (isExpanded ? "\u25BE" : "\u25B8") : "",
+            hasChildren ? () => {
+              if (state.expandedNodes.has(child.full)) state.expandedNodes.delete(child.full);
+              else state.expandedNodes.add(child.full);
+              renderTagTree();
+            } : null
+          );
+          if (hasChildren && isExpanded) walk(child, depth + 1);
+        });
+      }
+
+      walk(state.tagTreeRoot, 1);
+
+      const totalTagFilters = state.selectedTags.size + state.excludedTags.size;
+      const badge = document.getElementById("tagFilterBadge");
+      if (badge) {
+        badge.textContent = totalTagFilters ? totalTagFilters + " active" : "All";
+        badge.classList.toggle("has-active", totalTagFilters > 0);
+      }
+    }
+
+    function noteMatchesSingleTag(tags, sel) {
+      if (sel === "__untagged__") return tags.length === 0;
+      if (state.excludeSubtags) return tags.some(t => t === sel);
+      return tags.some(t => t === sel || t.startsWith(sel + "/"));
+    }
+
+    function noteMatchesSelectedTags(note) {
+      const tags = note.tags || [];
+      if (state.excludedTags.size > 0) {
+        for (const ex of state.excludedTags) {
+          if (noteMatchesSingleTag(tags, ex)) return false;
+        }
+      }
+      if (!state.selectedTags.size) return true;
+      const selected = Array.from(state.selectedTags);
+      if (state.tagMode === "AND") return selected.every(sel => noteMatchesSingleTag(tags, sel));
+      return selected.some(sel => noteMatchesSingleTag(tags, sel));
+    }
+
 
     // Helper to resolve excluded group UUIDs into state.excludedGroupUUIDs
     async function refreshExcludedGroupUUIDs() {
@@ -3404,7 +2862,571 @@ function renderMetadataEmbed(app) {
       document.getElementById("exactMatchChk").checked = false;
       document.getElementById("tagSearchInput").value = "";
       switchToBaseCache();
+    }`;
+
+// anp-02-metadata/lib/embed/scriptUi.js
+var EMBED_SCRIPT_UI = `    // \u2500\u2500 Helpers \u2500\u2500
+    function formatTimestamp(ts) {
+      if (!ts) return "Never";
+      try {
+        return new Date(ts).toLocaleString(undefined, {
+          year: "numeric",
+          month: "short",
+          day: "2-digit",
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit"
+        });
+      } catch {
+        return String(ts);
+      }
     }
+
+    function normalizeNotes(arr) {
+      if (!Array.isArray(arr)) return [];
+      return arr.map(n => ({
+        uuid: n.uuid || "",
+        name: (n.name && String(n.name).trim()) ? String(n.name).trim() : "Untitled Note",
+        tags: Array.isArray(n.tags) ? n.tags.filter(Boolean) : [],
+        publicURL: n.publicURL || ""
+      }));
+    }
+
+    function setProgress(pct) {
+      const el = document.getElementById("progressBar");
+      if (el) el.style.width = Math.max(0, Math.min(100, pct)) + "%";
+    }
+
+    function debounce(fn, waitMs) {
+      let timer = null;
+      return function(...args) {
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(() => fn.apply(this, args), waitMs);
+      };
+    }
+
+    function countUniqueTags(notes) {
+      const s = new Set();
+      (notes || []).forEach(n => (n.tags || []).forEach(t => s.add(t)));
+      return s.size;
+    }
+
+    function showNotice(title, message, options = {}) {
+      const backdrop = document.getElementById("workModalBackdrop");
+      const box = document.getElementById("workNotice");
+      const spinner = document.getElementById("workNoticeSpinner");
+      const statusIcon = document.getElementById("workNoticeStatusIcon");
+      const tEl = document.getElementById("workNoticeTitle");
+      const mEl = document.getElementById("workNoticeMsg");
+      const statsEl = document.getElementById("workStats");
+      const actionsEl = document.getElementById("workNoticeActions");
+      const okBtn = document.getElementById("workNoticeOk");
+      if (noticeTimer) { clearTimeout(noticeTimer); noticeTimer = null; }
+
+      tEl.textContent = title;
+      mEl.textContent = message;
+
+      const isDone = options.state === "done";
+      const isError = options.state === "error";
+      box.classList.toggle("is-done", isDone);
+      box.classList.toggle("is-error", isError);
+
+      if (isDone || isError || options.spinner === false) {
+        spinner.style.display = "none";
+        statusIcon.style.display = "inline";
+        statusIcon.textContent = isError ? "!" : "\u2713";
+      } else {
+        spinner.style.display = "block";
+        statusIcon.style.display = "none";
+      }
+
+      if (Array.isArray(options.stats) && options.stats.length) {
+        statsEl.replaceChildren();
+        options.stats.forEach(st => {
+          const card = document.createElement("div");
+          card.className = "work-stat-card";
+          const lbl = document.createElement("div");
+          lbl.className = "work-stat-label";
+          lbl.textContent = st.label;
+          const val = document.createElement("div");
+          val.className = "work-stat-value";
+          val.textContent = String(st.value);
+          val.title = String(st.value);
+          card.append(lbl, val);
+          statsEl.appendChild(card);
+        });
+        statsEl.classList.add("visible");
+      } else {
+        statsEl.classList.remove("visible");
+      }
+
+      const showOk = Boolean(options.showOk || isDone || isError);
+      actionsEl.classList.toggle("visible", showOk);
+      backdrop.classList.add("visible");
+      if (showOk && okBtn) {
+        setTimeout(() => okBtn.focus(), 20);
+      }
+    }
+
+    function hideNotice() {
+      const backdrop = document.getElementById("workModalBackdrop");
+      if (backdrop) backdrop.classList.remove("visible");
+    }
+
+    document.getElementById("workNoticeOk").addEventListener("click", hideNotice);
+    document.addEventListener("keydown", e => {
+      const backdrop = document.getElementById("workModalBackdrop");
+      const actionsEl = document.getElementById("workNoticeActions");
+      if (backdrop.classList.contains("visible") && actionsEl.classList.contains("visible") && (e.key === "Escape" || e.key === "Enter")) {
+        e.preventDefault();
+        hideNotice();
+      }
+    });
+
+    // \u2500\u2500 Theme (4 Light + 4 Dark) \u2014 instant switch via theme-switching class \u2500\u2500
+    function applyTheme(idx, spin = false) {
+      state.themeIdx = ((idx % THEMES.length) + THEMES.length) % THEMES.length;
+      const theme = THEMES[state.themeIdx];
+      const root = document.documentElement;
+      root.classList.add("theme-switching");
+      root.setAttribute("data-theme", theme.id);
+      const btn = document.getElementById("themeBtn");
+      if (btn) {
+        btn.title = "Theme: " + theme.icon + " " + theme.name + " (" + theme.type + ") \u2014 Click to cycle";
+        if (spin) {
+          btn.classList.remove("spinning");
+          void btn.offsetWidth;
+          btn.classList.add("spinning");
+        }
+      }
+      const ft = document.getElementById("footerTheme");
+      if (ft) {
+        ft.textContent = "Theme: ";
+        const strong = document.createElement("strong");
+        strong.textContent = theme.icon + " " + theme.name;
+        ft.appendChild(strong);
+      }
+      try { localStorage.setItem(CACHE_KEY_THEME, theme.id); } catch (err) { console.warn("[Metadata] Failed to persist theme preference:", err); }
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => root.classList.remove("theme-switching"));
+      });
+    }
+
+    (function initTheme() {
+      try {
+        const saved = localStorage.getItem(CACHE_KEY_THEME);
+        const found = THEMES.findIndex(t => t.id === saved);
+        applyTheme(found >= 0 ? found : 4, false);
+      } catch (err) {
+        console.warn("[Metadata] Failed to load theme preference:", err);
+        applyTheme(4, false);
+      }
+    })();
+
+    document.getElementById("themeBtn").addEventListener("click", () => {
+      applyTheme(state.themeIdx + 1, true);
+    });
+
+    // \u2500\u2500 Sidebar Toggle & Collapsible Sections \u2500\u2500
+    function syncSidebar() {
+      const sb = document.getElementById("sidebar");
+      const bd = document.getElementById("sidebarBackdrop");
+      sb.classList.toggle("hidden", !state.sidebarOpen);
+      bd.classList.toggle("visible", state.sidebarOpen && window.innerWidth <= 760);
+    }
+    syncSidebar();
+
+    document.getElementById("sidebarToggleBtn").addEventListener("click", () => {
+      state.sidebarOpen = !state.sidebarOpen;
+      syncSidebar();
+    });
+    document.getElementById("sidebarBackdrop").addEventListener("click", () => {
+      state.sidebarOpen = false;
+      syncSidebar();
+    });
+
+    document.querySelectorAll("[data-toggle-section]").forEach(head => {
+      head.addEventListener("click", () => {
+        const id = head.getAttribute("data-toggle-section");
+        const sec = document.getElementById(id);
+        if (!sec) return;
+        const collapsed = sec.classList.toggle("is-collapsed");
+        const arrow = head.querySelector(".side-title span");
+        if (arrow) arrow.textContent = collapsed ? "\u25B8" : "\u25BE";
+      });
+    });
+
+    // \u2500\u2500 Build Group Chips (anp-04-url-search-gui style) \u2500\u2500
+    (function renderGroupCategories() {
+      const root = document.getElementById("groupCats");
+      const frag = document.createDocumentFragment();
+      GROUP_CATEGORIES.forEach(cat => {
+        const lbl = document.createElement("div");
+        lbl.className = "group-cat-label";
+        lbl.textContent = cat.label;
+        frag.appendChild(lbl);
+
+        const wrap = document.createElement("div");
+        wrap.className = "chip-wrap";
+        cat.items.forEach(item => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "filter-chip ondemand";
+          btn.setAttribute("data-group", item.value);
+          btn.title = "On-demand group: " + item.label;
+          btn.textContent = item.label;
+          wrap.appendChild(btn);
+        });
+        frag.appendChild(wrap);
+      });
+      root.appendChild(frag);
+    })();
+
+
+    // \u2500\u2500 Filtering, Sorting & Rendering \u2500\u2500
+    function applyFiltersAndRender() {
+      let list = state.activeNotes.filter(note => {
+        if (state.quickView === "untitled" && note.name !== "Untitled Note") return false;
+        if (state.quickView === "untagged_local" && note.tags.length > 0) return false;
+        if (state.excludedGroupUUIDs && state.excludedGroupUUIDs.size > 0 && state.excludedGroupUUIDs.has(note.uuid)) return false;
+        if (!noteMatchesSelectedTags(note)) return false;
+        if (!matchesKeyword(note, state.keyword, state.exactMatch)) return false;
+        return true;
+      });
+
+      list = [...list];
+      switch (state.sortBy) {
+        case "name_desc":
+          list.sort((a, b) => b.name.localeCompare(a.name, undefined, { numeric: true, sensitivity: "base" }));
+          break;
+        case "tags_asc":
+          list.sort((a, b) => a.tags.join(", ").localeCompare(b.tags.join(", "), undefined, { numeric: true, sensitivity: "base" }));
+          break;
+        case "tags_desc":
+          list.sort((a, b) => b.tags.join(", ").localeCompare(a.tags.join(", "), undefined, { numeric: true, sensitivity: "base" }));
+          break;
+        case "tagcount_desc":
+          list.sort((a, b) => (b.tags.length - a.tags.length) || a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
+          break;
+        default:
+          list.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
+      }
+
+      state.filteredNotes = list;
+      renderPills(list);
+      renderActiveChips();
+      syncBadgesAndFooter();
+    }
+
+    function renderPills(list) {
+      const grid = document.getElementById("pillGrid");
+      const empty = document.getElementById("emptyState");
+      if (!list.length) {
+        grid.replaceChildren();
+        empty.classList.add("visible");
+        document.getElementById("emptyStateText").textContent = state.isLoading
+          ? "Loading notes\u2026"
+          : "No notes match your current filters.";
+        return;
+      }
+      empty.classList.remove("visible");
+
+      const frag = document.createDocumentFragment();
+      list.forEach(note => {
+        const pill = document.createElement("div");
+        pill.className = "note-pill";
+
+        const title = document.createElement("span");
+        title.className = "pill-title";
+        title.textContent = note.name;
+        title.title = note.name;
+        if (note.uuid) {
+          title.addEventListener("click", () => openNote(note.uuid));
+        }
+
+        const actions = document.createElement("div");
+        actions.className = "pill-actions";
+
+        // Tag icon (hover shows tag list popover)
+        const tagBtn = document.createElement("button");
+        tagBtn.type = "button";
+        tagBtn.className = "pill-icon-btn" + (note.tags.length ? " has-tags" : "");
+        tagBtn.setAttribute("aria-label", "View tags for " + note.name);
+        tagBtn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M20.59 13.41l-7.17 7.17a2 2 0 01-2.83 0L2 12V2h10l8.59 8.59a2 2 0 010 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>';
+        tagBtn.addEventListener("mouseenter", e => showTagPopover(e.currentTarget, note));
+        tagBtn.addEventListener("focus", e => showTagPopover(e.currentTarget, note));
+        tagBtn.addEventListener("mouseleave", hideTagPopover);
+        tagBtn.addEventListener("blur", hideTagPopover);
+
+        // Open link icon (side by side with tag icon)
+        const openBtn = document.createElement("button");
+        openBtn.type = "button";
+        openBtn.className = "pill-icon-btn";
+        openBtn.title = "Open note in Amplenote";
+        openBtn.setAttribute("aria-label", "Open " + note.name);
+        openBtn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>';
+        openBtn.addEventListener("click", e => {
+          e.stopPropagation();
+          if (note.uuid) openNote(note.uuid);
+        });
+
+        actions.append(tagBtn, openBtn);
+        pill.append(title, actions);
+        frag.appendChild(pill);
+      });
+
+      grid.replaceChildren(frag);
+    }
+
+    function openNote(uuid) {
+      if (window.callAmplenotePlugin) {
+        window.callAmplenotePlugin("navigateNote", { uuid }).catch(console.error);
+      }
+    }
+
+    // \u2500\u2500 Tag Hover Popover \u2500\u2500
+    const tagPopover = document.getElementById("tagPopover");
+    const tagPopoverList = document.getElementById("tagPopoverList");
+
+    function showTagPopover(anchor, note) {
+      tagPopoverList.replaceChildren();
+      const titleEl = tagPopover.querySelector(".tag-popover-title");
+      titleEl.textContent = note.tags.length ? ("Tags (" + note.tags.length + ")") : "Tags";
+
+      if (!note.tags.length) {
+        const span = document.createElement("span");
+        span.style.color = "var(--text-muted)";
+        span.textContent = "No tags assigned";
+        tagPopoverList.appendChild(span);
+      } else {
+        note.tags.forEach(t => {
+          const b = document.createElement("span");
+          b.className = "tag-badge";
+          b.textContent = "#" + t;
+          tagPopoverList.appendChild(b);
+        });
+      }
+
+      tagPopover.classList.add("visible");
+      const rect = anchor.getBoundingClientRect();
+      const popRect = tagPopover.getBoundingClientRect();
+      let left = rect.left + rect.width / 2 - popRect.width / 2;
+      left = Math.max(8, Math.min(window.innerWidth - popRect.width - 8, left));
+      let top = rect.top - popRect.height - 8;
+      if (top < 8) top = rect.bottom + 8;
+      tagPopover.style.left = left + "px";
+      tagPopover.style.top = top + "px";
+    }
+
+    function hideTagPopover() {
+      tagPopover.classList.remove("visible");
+    }
+
+    // \u2500\u2500 Active Filter Chips & Footer \u2500\u2500
+    function renderActiveChips() {
+      const wrap = document.getElementById("activeChips");
+      wrap.replaceChildren();
+
+      function addChip(label, onRemove, isExcluded = false) {
+        const chip = document.createElement("span");
+        chip.className = "active-pill" + (isExcluded ? " is-excluded" : "");
+        chip.textContent = label;
+        if (onRemove) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.textContent = "\xD7";
+          btn.setAttribute("aria-label", "Remove " + label);
+          btn.addEventListener("click", onRemove);
+          chip.appendChild(btn);
+        }
+        wrap.appendChild(chip);
+      }
+
+      state.excludedGroups.forEach(grp => {
+        addChip("\u2212 Group: " + (ONDEMAND_LABELS[grp] || grp), () => {
+          state.excludedGroups.delete(grp);
+          applySelectedGroups(false);
+        }, true);
+      });
+
+      if (state.selectedGroups.size > 0) {
+        state.selectedGroups.forEach(grp => {
+          addChip("Group: " + (ONDEMAND_LABELS[grp] || grp), () => {
+            state.selectedGroups.delete(grp);
+            if (state.selectedGroups.size === 0) {
+              switchToBaseCache();
+            } else {
+              applySelectedGroups(false);
+            }
+          });
+        });
+        if (state.selectedGroups.size > 1) {
+          addChip("Mode: " + state.groupMode, null);
+        }
+      } else if (state.quickView !== "cached_all") {
+        addChip("View: " + (ONDEMAND_LABELS[state.quickView] || state.quickView), () => {
+          state.quickView = "cached_all";
+          switchToBaseCache();
+        });
+      }
+
+      if (state.keyword.trim()) {
+        addChip('Keyword: ' + state.keyword.trim(), () => {
+          state.keyword = "";
+          document.getElementById("keywordInput").value = "";
+          applyFiltersAndRender();
+        });
+      }
+
+      state.selectedTags.forEach(t => {
+        const label = t === "__untagged__" ? "Untagged" : ("#" + t);
+        addChip(label, () => {
+          state.selectedTags.delete(t);
+          renderTagTree();
+          applyFiltersAndRender();
+        });
+      });
+      state.excludedTags.forEach(t => {
+        const label = "\u2212 " + (t === "__untagged__" ? "Untagged" : ("#" + t));
+        addChip(label, () => {
+          state.excludedTags.delete(t);
+          renderTagTree();
+          applyFiltersAndRender();
+        }, true);
+      });
+    }
+
+    function syncBadgesAndFooter() {
+      const notesFilterCount = state.keyword.trim() ? 1 : 0;
+      const nBadge = document.getElementById("notesFilterBadge");
+      if (nBadge) {
+        nBadge.textContent = notesFilterCount + " active";
+        nBadge.classList.toggle("has-active", notesFilterCount > 0);
+      }
+
+      const gBadge = document.getElementById("groupFilterBadge");
+      if (gBadge) {
+        const gCount = state.selectedGroups.size + state.excludedGroups.size;
+        gBadge.textContent = gCount ? (gCount + " active") : "All";
+        gBadge.classList.toggle("has-active", gCount > 0);
+      }
+
+      const isMultiGroup = state.activeSource === "multi_group" && state.selectedGroups.size > 1;
+      const isLocalQuick = state.activeSource === "untitled" || state.activeSource === "untagged_local";
+      const isOnDemand = state.activeSource !== "both_table" && !isLocalQuick;
+      const isVolatile = isMultiGroup
+        ? Array.from(state.selectedGroups).some(g => VOLATILE_GROUPS.has(g))
+        : VOLATILE_GROUPS.has(state.activeSource);
+      const sourceText = isMultiGroup
+        ? ("Groups (" + state.selectedGroups.size + " \xB7 " + state.groupMode + ")")
+        : (isLocalQuick
+            ? ("Cached: " + (ONDEMAND_LABELS[state.activeSource] || state.activeSource))
+            : (isOnDemand
+                ? ((isVolatile ? "Live: " : "On-demand: ") + (ONDEMAND_LABELS[state.activeSource] || state.activeSource))
+                : "Cached Vault"));
+
+      const modePill = document.getElementById("modePill");
+      modePill.textContent = sourceText;
+      modePill.classList.toggle("is-ondemand", isOnDemand);
+      modePill.title = isOnDemand
+        ? (isVolatile
+            ? "Includes volatile live-status group(s) \u2014 fetched fresh on click"
+            : "Cached in IndexedDB after first visit \u2014 click Refresh to update")
+        : "Base vault metadata cached in IndexedDB";
+
+      const refreshedLabel = document.getElementById("footerRefreshedLabel");
+      if (refreshedLabel) {
+        refreshedLabel.textContent = isOnDemand
+          ? (isVolatile ? "Live fetched:" : "View refreshed:")
+          : "Last refreshed:";
+      }
+      document.getElementById("resultCountLabel").textContent = state.filteredNotes.length + " note" + (state.filteredNotes.length === 1 ? "" : "s");
+      document.getElementById("footerShowing").textContent = String(state.filteredNotes.length);
+      document.getElementById("footerTotal").textContent = String(state.activeNotes.length);
+      document.getElementById("footerRefreshed").textContent = formatTimestamp(state.activeRefreshedAt || state.lastRefreshedAt);
+      const footerSource = document.getElementById("footerSource");
+      if (footerSource) {
+        footerSource.textContent = "Source: ";
+        const strong = document.createElement("strong");
+        strong.textContent = sourceText;
+        footerSource.appendChild(strong);
+      }
+
+      // Sync active button highlights
+      document.querySelectorAll("[data-view]").forEach(btn => {
+        btn.classList.toggle("active", state.selectedGroups.size === 0 && state.excludedGroups.size === 0 && btn.getAttribute("data-view") === "cached_all");
+      });
+      document.querySelectorAll("[data-group]").forEach(btn => {
+        const grp = btn.getAttribute("data-group");
+        btn.classList.toggle("active", state.selectedGroups.has(grp));
+        btn.classList.toggle("is-excluded", state.excludedGroups.has(grp));
+      });
+    }
+
+    // \u2500\u2500 Horizontal Mouse Wheel Scrolling \u2500\u2500
+    document.getElementById("pillGridWrap").addEventListener("wheel", e => {
+      if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+        e.currentTarget.scrollLeft += e.deltaY;
+        e.preventDefault();
+      }
+    }, { passive: false });
+
+
+    // \u2500\u2500 Event Wiring \u2500\u2500
+    document.getElementById("refreshBtn").addEventListener("click", () => {
+      if (state.activeSource === "both_table") {
+        fetchBaseVault("Refreshing metadata cache\u2026");
+      } else if (state.activeSource === "multi_group") {
+        applySelectedGroups(true);
+      } else {
+        fetchOnDemand(state.activeSource, true);
+      }
+    });
+
+    document.getElementById("sortSelect").addEventListener("change", e => {
+      state.sortBy = e.target.value;
+      applyFiltersAndRender();
+    });
+
+    const debouncedApplyFilters = debounce(() => applyFiltersAndRender(), 120);
+    document.getElementById("keywordInput").addEventListener("input", e => {
+      state.keyword = e.target.value;
+      debouncedApplyFilters();
+    });
+
+    document.getElementById("exactMatchChk").addEventListener("change", e => {
+      state.exactMatch = e.target.checked;
+      applyFiltersAndRender();
+    });
+
+    document.querySelectorAll(".op-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const input = document.getElementById("keywordInput");
+        const ins = btn.getAttribute("data-insert");
+        const start = input.selectionStart || input.value.length;
+        const end = input.selectionEnd || input.value.length;
+        input.value = input.value.slice(0, start) + ins + input.value.slice(end);
+        state.keyword = input.value;
+        input.focus();
+        applyFiltersAndRender();
+      });
+    });
+
+    document.querySelectorAll("[data-view]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const view = btn.getAttribute("data-view");
+        state.activeGroup = "";
+        state.selectedGroups.clear();
+        state.quickView = view;
+        if (view === "empty_content_only" || view === "published_only") {
+          fetchOnDemand(view, false);
+        } else {
+          switchToBaseCache();
+        }
+      });
+    });
+
+
     const emptyResetBtn = document.getElementById("emptyResetBtn");
     if (emptyResetBtn) emptyResetBtn.addEventListener("click", resetAllFilters);
 
@@ -3550,7 +3572,9 @@ function renderMetadataEmbed(app) {
           tagMode: state.tagMode,
           excludeSubtags: state.excludeSubtags
         }));
-      } catch {}
+      } catch (err) {
+        console.warn("[Metadata] Failed to save preferences:", err);
+      }
     }
 
     function loadPrefs() {
@@ -3593,7 +3617,9 @@ function renderMetadataEmbed(app) {
           const chk = document.getElementById("excludeSubtagsChk");
           if (chk) chk.checked = p.excludeSubtags;
         }
-      } catch {}
+      } catch (err) {
+        console.warn("[Metadata] Failed to load preferences:", err);
+      }
     }
 
     document.getElementById("sidebarToggleBtn").addEventListener("click", savePrefs);
@@ -3658,7 +3684,9 @@ function renderMetadataEmbed(app) {
       try {
         const savedTs = localStorage.getItem(CACHE_KEY_LAST_REFRESH);
         if (savedTs) state.lastRefreshedAt = Number(savedTs);
-      } catch {}
+      } catch (err) {
+        console.warn("[Metadata] Failed to read last refresh timestamp:", err);
+      }
 
       const cached = await readBaseCache();
       if (cached && cached.notes.length) {
@@ -3673,7 +3701,30 @@ function renderMetadataEmbed(app) {
         applyFiltersAndRender();
         fetchBaseVault("First-time setup: building metadata cache\u2026");
       }
-    });
+    });`;
+
+// anp-02-metadata/lib/embed.js
+function renderMetadataEmbed(app) {
+  return `
+<!DOCTYPE html>
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Metadata Dashboard</title>
+<style>${EMBED_STYLES}</style>
+</head>
+<body>
+${EMBED_TEMPLATE}
+<script>
+  (function() {
+${EMBED_SCRIPT_STATE}
+
+${EMBED_SCRIPT_CACHE}
+
+${EMBED_SCRIPT_FILTERS}
+
+${EMBED_SCRIPT_UI}
   })();
 </script>
 </body>
@@ -3681,47 +3732,107 @@ function renderMetadataEmbed(app) {
 `;
 }
 
-// anp-02-metadata/metadata.js
-var metadata_default = {
-  insertText: {
-    "Name_Tag": runMetadataPlugin
-  },
-  appOption: {
-    "Open Metadata Dashboard": async function(app) {
-      let lastChoice = (app.settings || {})["Last Embed View"];
-      const choiceResult = await app.prompt("Choose Embed Launcher Target:", {
-        inputs: [
-          {
-            label: "Launch Target",
-            type: "select",
-            options: [
-              { label: "Peek Viewer (Sidebar)", value: "sidebar" },
-              { label: "Full Embed (Dashboard)", value: "fullscreen" }
-            ],
-            value: lastChoice || "sidebar"
-          }
-        ]
-      });
-      if (!choiceResult) return;
-      const target = Array.isArray(choiceResult) ? choiceResult[0] : choiceResult;
-      if (typeof app.setSetting === "function") {
-        await app.setSetting("Last Embed View", target);
-      }
-      if (target === "fullscreen") {
-        await app.openEmbed();
-        if (app.context && app.context.pluginUUID) {
-          await app.navigate("https://www.amplenote.com/notes/plugins/" + app.context.pluginUUID);
-        }
-      } else {
-        await app.openSidebarEmbed(1);
-      }
+// anp-02-metadata/lib/embedHandlers.js
+function parseEmbedNoteItem(item) {
+  if (typeof item === "object" && item !== null) {
+    const entry = {
+      uuid: item.uuid || "",
+      name: item.name || "Untitled Note",
+      tags: Array.isArray(item.tags) ? item.tags : []
+    };
+    if (item.publicURL) entry.publicURL = item.publicURL;
+    return entry;
+  }
+  const extractLink = (text) => {
+    const mdMatch = text.match(/^\[(.*?)\]\((https?:\/\/[^\s)]+)\)$/);
+    if (mdMatch) {
+      const uuidMatch = mdMatch[2].match(/\/notes\/([a-zA-Z0-9-]+)/);
+      return { name: mdMatch[1], uuid: uuidMatch ? uuidMatch[1] : "" };
     }
-  },
-  renderEmbed(app) {
-    return renderMetadataEmbed(app);
-  },
-  async onEmbedCall(app, actionName, payload) {
-    if (actionName === "refreshNotes") {
+    const htmlMatch = text.match(/<a\s+href=["']([^"']+)["'][^>]*>(.*?)<\/a>/i);
+    if (htmlMatch) {
+      const uuidMatch = htmlMatch[1].match(/\/notes\/([a-zA-Z0-9-]+)/);
+      return { name: htmlMatch[2], uuid: uuidMatch ? uuidMatch[1] : "" };
+    }
+    return null;
+  };
+  let cleanRow = String(item).trim();
+  const parts = cleanRow.split("|");
+  if (parts.length >= 3) {
+    const cellName = parts[1] ? parts[1].trim() : "";
+    const cellTags = parts[2] ? parts[2].trim().split(", ").filter(Boolean) : [];
+    const link2 = extractLink(cellName);
+    return link2 ? { name: link2.name, uuid: link2.uuid, tags: cellTags } : { name: cellName, uuid: "", tags: cellTags };
+  }
+  if (cleanRow.startsWith("- ")) cleanRow = cleanRow.slice(2).trim();
+  const link = extractLink(cleanRow);
+  return link ? { name: link.name, uuid: link.uuid, tags: [] } : { name: cleanRow, uuid: "", tags: [] };
+}
+function formatSaveNoteText(notes, saveFormat) {
+  const buildNoteLink = (note) => {
+    const name = note.name || "Untitled Note";
+    return note.uuid ? `[${name}](https://www.amplenote.com/notes/${note.uuid})` : name;
+  };
+  if (saveFormat === "table") {
+    const hasPublicURL = notes.some((n) => Boolean(n && n.publicURL));
+    const header = hasPublicURL ? "| Note Name | Tags | Public URL |\n|---|---|---|\n" : "| Note Name | Tags |\n|---|---|\n";
+    const rows = notes.map((n) => {
+      const link = buildNoteLink(n);
+      const tags = Array.isArray(n.tags) ? n.tags.join(", ") : "";
+      if (hasPublicURL) {
+        const pub = n.publicURL ? `[${n.publicURL}](${n.publicURL})` : "";
+        return `| ${link} | ${tags} | ${pub} |`;
+      }
+      return `| ${link} | ${tags} |`;
+    });
+    return header + rows.join("\n");
+  }
+  return notes.map((n) => {
+    const link = buildNoteLink(n);
+    const tags = Array.isArray(n.tags) && n.tags.length ? ` [${n.tags.join(", ")}]` : "";
+    const pub = n.publicURL ? ` \u2014 ${n.publicURL}` : "";
+    return `- ${link}${tags}${pub}`;
+  }).join("\n");
+}
+async function openMetadataDashboard(app) {
+  try {
+    const lastChoice = (app.settings || {})["Last Embed View"];
+    const choiceResult = await app.prompt("Choose Embed Launcher Target:", {
+      inputs: [
+        {
+          label: "Launch Target",
+          type: "select",
+          options: [
+            { label: "Peek Viewer (Sidebar)", value: "sidebar" },
+            { label: "Full Embed (Dashboard)", value: "fullscreen" }
+          ],
+          value: lastChoice || "sidebar"
+        }
+      ]
+    });
+    if (!choiceResult) return;
+    const target = Array.isArray(choiceResult) ? choiceResult[0] : choiceResult;
+    if (typeof app.setSetting === "function") {
+      await app.setSetting("Last Embed View", target);
+    }
+    if (target === "fullscreen") {
+      await app.openEmbed();
+      if (app.context && app.context.pluginUUID) {
+        await app.navigate("https://www.amplenote.com/notes/plugins/" + app.context.pluginUUID);
+      }
+    } else {
+      await app.openSidebarEmbed(1);
+    }
+  } catch (err) {
+    console.error("[Metadata] openMetadataDashboard failed:", err);
+    if (typeof app.alert === "function") {
+      app.alert("Failed to open Metadata Dashboard: " + err.message);
+    }
+  }
+}
+async function handleEmbedCall(app, actionName, payload) {
+  if (actionName === "refreshNotes") {
+    try {
       const format = payload && payload.insertFormat ? payload.insertFormat : "both_table";
       const inputs = {
         tagNames: payload && payload.tagNames ? payload.tagNames : "",
@@ -3733,126 +3844,88 @@ var metadata_default = {
       };
       const { results, publicResults } = await getNotes(app, inputs);
       const dataSource = format === "published_only" ? publicResults : Array.from(results);
-      const notes = dataSource.map((item) => {
-        if (typeof item === "object" && item !== null) {
-          const entry = {
-            uuid: item.uuid || "",
-            name: item.name || "Untitled Note",
-            tags: Array.isArray(item.tags) ? item.tags : []
-          };
-          if (item.publicURL) entry.publicURL = item.publicURL;
-          return entry;
-        }
-        let cleanRow = String(item).trim();
-        const parts = cleanRow.split("|");
-        if (parts.length >= 3) {
-          let cellName = parts[1] ? parts[1].trim() : "";
-          const cellTags = parts[2] ? parts[2].trim().split(", ").filter(Boolean) : [];
-          const mdMatch = cellName.match(/^\[(.*?)\]\((https?:\/\/[^\s)]+)\)$/);
-          if (mdMatch) {
-            const uuidMatch = mdMatch[2].match(/\/notes\/([a-zA-Z0-9-]+)/);
-            return { name: mdMatch[1], uuid: uuidMatch ? uuidMatch[1] : "", tags: cellTags };
-          }
-          const htmlMatch = cellName.match(/<a\s+href=["']([^"']+)["'][^>]*>(.*?)<\/a>/i);
-          if (htmlMatch) {
-            const uuidMatch = htmlMatch[1].match(/\/notes\/([a-zA-Z0-9-]+)/);
-            return { name: htmlMatch[2], uuid: uuidMatch ? uuidMatch[1] : "", tags: cellTags };
-          }
-          return { name: cellName, uuid: "", tags: cellTags };
-        }
-        if (cleanRow.startsWith("- ")) cleanRow = cleanRow.slice(2).trim();
-        const mdLinkMatch = cleanRow.match(/^\[(.*?)\]\((https?:\/\/[^\s)]+)\)$/);
-        if (mdLinkMatch) {
-          const uuidMatch = mdLinkMatch[2].match(/\/notes\/([a-zA-Z0-9-]+)/);
-          return { name: mdLinkMatch[1], uuid: uuidMatch ? uuidMatch[1] : "", tags: [] };
-        }
-        const htmlLinkMatch = cleanRow.match(/<a\s+href=["']([^"']+)["'][^>]*>(.*?)<\/a>/i);
-        if (htmlLinkMatch) {
-          const uuidMatch = htmlLinkMatch[1].match(/\/notes\/([a-zA-Z0-9-]+)/);
-          return { name: htmlLinkMatch[2], uuid: uuidMatch ? uuidMatch[1] : "", tags: [] };
-        }
-        return { name: cleanRow, uuid: "", tags: [] };
-      });
+      const notes = dataSource.map(parseEmbedNoteItem);
       return { type: "SET_NOTES", notes, insertFormat: format, lastRefreshedAt: Date.now() };
+    } catch (err) {
+      console.error("[Metadata] refreshNotes failed:", err);
+      return { type: "SET_NOTES", notes: [], error: err.message, lastRefreshedAt: Date.now() };
     }
-    if (actionName === "navigateNote") {
+  }
+  if (actionName === "navigateNote") {
+    try {
       if (payload && payload.uuid) {
-        await app.navigate(`https://www.amplenote.com/notes/${payload.uuid}`);
-      } else if (payload && payload.url) {
-        await app.navigate(payload.url);
+        await app.navigate(`https://www.amplenote.com/notes/${encodeURIComponent(payload.uuid)}`);
+      } else if (payload && typeof payload.url === "string") {
+        const parsed = new URL(payload.url);
+        if (parsed.protocol !== "https:") {
+          throw new Error(`Blocked non-HTTPS navigation URL: ${parsed.protocol}`);
+        }
+        await app.navigate(parsed.href);
+      }
+    } catch (err) {
+      console.error("[Metadata] navigateNote failed:", err);
+      if (typeof app.alert === "function") {
+        app.alert("Failed to navigate to note: " + err.message);
       }
     }
-    if (actionName === "saveToNote") {
-      const isStructured = payload && !Array.isArray(payload) && Array.isArray(payload.notes);
-      const notes = isStructured ? payload.notes : Array.isArray(payload) ? payload : [];
-      const saveFormat = isStructured && payload.format === "table" ? "table" : "list";
-      const saveTarget = isStructured && payload.target === "new" ? "new" : "current";
-      let text = "";
-      if (saveFormat === "table") {
-        const hasPublicURL = notes.some((n) => Boolean(n && n.publicURL));
-        if (hasPublicURL) {
-          const rows = notes.map((n) => {
-            const name = n.name || "Untitled Note";
-            const link = n.uuid ? `[${name}](https://www.amplenote.com/notes/${n.uuid})` : name;
-            const pub = n.publicURL ? `[${n.publicURL}](${n.publicURL})` : "";
-            const tags = Array.isArray(n.tags) ? n.tags.join(", ") : "";
-            return `| ${link} | ${tags} | ${pub} |`;
-          });
-          text = "| Note Name | Tags | Public URL |\n|---|---|---|\n" + rows.join("\n");
-        } else {
-          const rows = notes.map((n) => {
-            const name = n.name || "Untitled Note";
-            const link = n.uuid ? `[${name}](https://www.amplenote.com/notes/${n.uuid})` : name;
-            const tags = Array.isArray(n.tags) ? n.tags.join(", ") : "";
-            return `| ${link} | ${tags} |`;
-          });
-          text = "| Note Name | Tags |\n|---|---|\n" + rows.join("\n");
-        }
-      } else {
-        text = notes.map((n) => {
-          const name = n.name || "Untitled Note";
-          const link = n.uuid ? `[${name}](https://www.amplenote.com/notes/${n.uuid})` : name;
-          const tags = Array.isArray(n.tags) && n.tags.length ? ` [${n.tags.join(", ")}]` : "";
-          const pub = n.publicURL ? ` \u2014 ${n.publicURL}` : "";
-          return `- ${link}${tags}${pub}`;
-        }).join("\n");
-      }
-      try {
-        console.log("[Metadata] saveToNote app.context:", app.context);
-        const targetUUID = saveTarget === "current" ? app.context?.noteUUID || app.context?.uuid || app.noteUUID || (typeof app.context?.getNoteUUID === "function" ? await app.context.getNoteUUID() : null) : null;
-        if (targetUUID && typeof app.insertNoteContent === "function") {
-          await app.insertNoteContent({ uuid: targetUUID }, text, { atEnd: true });
-          if (typeof app.alert === "function") {
-            app.alert(`\u2705 Saved (${saveFormat}) to current note!`);
-          }
-          return { success: true, format: saveFormat, target: "current" };
-        } else if (saveTarget === "current" && app.context && typeof app.context.replaceSelection === "function") {
-          await app.context.replaceSelection(text);
-          if (typeof app.alert === "function") {
-            app.alert(`\u2705 Saved (${saveFormat}) to current note!`);
-          }
-          return { success: true, format: saveFormat, target: "current" };
-        } else {
-          const created = await app.createNote("Metadata Report", ["-reports/-metadata-reports"]);
-          const newUUID = typeof created === "string" ? created : created ? created.uuid : null;
-          if (newUUID) {
-            await app.insertNoteContent({ uuid: newUUID }, text, { atEnd: true });
-            await app.navigate(`https://www.amplenote.com/notes/${newUUID}`);
-            if (typeof app.alert === "function") {
-              app.alert(`\u2705 Saved (${saveFormat}) to new Metadata Report note!`);
-            }
-            return { success: true, format: saveFormat, target: "new" };
-          }
-          throw new Error("Could not find current note or create a report note.");
-        }
-      } catch (err) {
-        console.error("[Metadata] saveToNote failed:", err);
+    return;
+  }
+  if (actionName === "saveToNote") {
+    const isStructured = payload && !Array.isArray(payload) && Array.isArray(payload.notes);
+    const notes = isStructured ? payload.notes : Array.isArray(payload) ? payload : [];
+    const saveFormat = isStructured && payload.format === "table" ? "table" : "list";
+    const saveTarget = isStructured && payload.target === "new" ? "new" : "current";
+    const text = formatSaveNoteText(notes, saveFormat);
+    try {
+      const targetUUID = saveTarget === "current" ? app.context?.noteUUID || app.context?.uuid || app.noteUUID || (typeof app.context?.getNoteUUID === "function" ? await app.context.getNoteUUID() : null) : null;
+      if (targetUUID && typeof app.insertNoteContent === "function") {
+        await app.insertNoteContent({ uuid: targetUUID }, text, { atEnd: true });
         if (typeof app.alert === "function") {
-          app.alert("Failed to save: " + err.message);
+          app.alert(`\u2705 Saved (${saveFormat}) to current note!`);
         }
-        return { success: false, error: err.message };
+        return { success: true, format: saveFormat, target: "current" };
       }
+      if (saveTarget === "current" && app.context && typeof app.context.replaceSelection === "function") {
+        await app.context.replaceSelection(text);
+        if (typeof app.alert === "function") {
+          app.alert(`\u2705 Saved (${saveFormat}) to current note!`);
+        }
+        return { success: true, format: saveFormat, target: "current" };
+      }
+      const created = await app.createNote("Metadata Report", ["-reports/-metadata-reports"]);
+      const newUUID = typeof created === "string" ? created : created ? created.uuid : null;
+      if (newUUID) {
+        await app.insertNoteContent({ uuid: newUUID }, text, { atEnd: true });
+        await app.navigate(`https://www.amplenote.com/notes/${newUUID}`);
+        if (typeof app.alert === "function") {
+          app.alert(`\u2705 Saved (${saveFormat}) to new Metadata Report note!`);
+        }
+        return { success: true, format: saveFormat, target: "new" };
+      }
+      throw new Error("Could not find current note or create a report note.");
+    } catch (err) {
+      console.error("[Metadata] saveToNote failed:", err);
+      if (typeof app.alert === "function") {
+        app.alert("Failed to save: " + err.message);
+      }
+      return { success: false, error: err.message };
     }
+  }
+}
+
+// anp-02-metadata/metadata.js
+var metadata_default = {
+  insertText: {
+    "Name_Tag": runMetadataPlugin
+  },
+  appOption: {
+    "Open Metadata Dashboard": openMetadataDashboard
+  },
+  renderEmbed(app) {
+    return renderMetadataEmbed(app);
+  },
+  onEmbedCall(app, actionName, payload) {
+    return handleEmbedCall(app, actionName, payload);
   },
   _createMDLinkFromNoteHandle: createMDLinkFromNoteHandle
 };
