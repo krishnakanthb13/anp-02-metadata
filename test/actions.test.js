@@ -9,7 +9,7 @@ describe('actions.js', () => {
         appMock = {
             context: { replaceSelection: jest.fn() },
             createNote: jest.fn().mockResolvedValue("mock-uuid"),
-            insertContent: jest.fn()
+            insertNoteContent: jest.fn()
         };
 
         // Mock browser globals for downloadFile
@@ -38,7 +38,35 @@ describe('actions.js', () => {
         it('creates a new note and inserts content when new_note is selected', async () => {
             await handleAction(appMock, "Text", "CSV", "new_note", "file");
             expect(appMock.createNote).toHaveBeenCalledWith("file", ["-reports/-metadata-reports"]);
-            expect(appMock.insertContent).toHaveBeenCalledWith({ uuid: "mock-uuid" }, "Text");
+            expect(appMock.insertNoteContent).toHaveBeenCalledWith({ uuid: "mock-uuid" }, "Text");
+        });
+
+        it('handles createNote returning a handle object with uuid', async () => {
+            appMock.createNote.mockResolvedValue({ uuid: "handle-uuid" });
+            await handleAction(appMock, "Text", "CSV", "new_note", "file");
+            expect(appMock.insertNoteContent).toHaveBeenCalledWith({ uuid: "handle-uuid" }, "Text");
+        });
+
+        it('appends / only to body items in sentence mode, leaving table headers and summary intact', async () => {
+            const input = [
+                "| Note Name | Tags |",
+                "|---|---|",
+                "| [Alpha](https://www.amplenote.com/notes/1) | work |",
+                "- [Beta](https://www.amplenote.com/notes/2)",
+                "",
+                "### Report Details: <!-- {\"collapsed\":true} -->",
+                "- Number of notes: 2"
+            ].join("\n");
+            await handleAction(appMock, input, "", "current_note", "file", "sentence");
+            expect(appMock.context.replaceSelection).toHaveBeenCalledWith([
+                "| Note Name | Tags |",
+                "|---|---|",
+                "| [Alpha](https://www.amplenote.com/notes/1) | work | /",
+                "- [Beta](https://www.amplenote.com/notes/2) /",
+                "",
+                "### Report Details: <!-- {\"collapsed\":true} -->",
+                "- Number of notes: 2"
+            ].join("\n"));
         });
 
         it('downloads MD when download_md is selected', async () => {
@@ -63,6 +91,18 @@ describe('actions.js', () => {
             await expect(handleAction(appMock, "Text", "CSV", "current_note", "file"))
                 .rejects
                 .toThrow("API Error");
+        });
+
+        it('throws when app.context.replaceSelection is unavailable for current_note', async () => {
+            await expect(handleAction({ context: {} }, "Text", "CSV", "current_note", "file"))
+                .rejects
+                .toThrow(/replaceSelection is unavailable/);
+        });
+
+        it('throws for an unsupported insertOption', async () => {
+            await expect(handleAction(appMock, "Text", "CSV", "unknown_option", "file"))
+                .rejects
+                .toThrow(/Unsupported insertOption/);
         });
     });
 });

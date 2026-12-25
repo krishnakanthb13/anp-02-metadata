@@ -41,5 +41,17 @@ describe('main.js', () => {
             
             expect(appMock.alert).toHaveBeenCalledWith(expect.stringContaining("Optional Items"));
         });
+
+        it('allows standalone group reports without optional filters and reports 0 for empty results', async () => {
+            appMock.settings = { "Output Mode": "bullet" };
+            appMock.context = { replaceSelection: jest.fn().mockResolvedValue() };
+            appMock.filterNotes.mockResolvedValue([]);
+            appMock.prompt.mockResolvedValue([null, null, null, null, false, "current_note", "archived"]);
+
+            await runMetadataPlugin(appMock);
+
+            expect(appMock.filterNotes).toHaveBeenCalledWith({ group: "archived", query: null });
+            expect(appMock.context.replaceSelection).toHaveBeenCalledWith(expect.stringContaining("- Number of notes: 0"));
+        });
     });
 });

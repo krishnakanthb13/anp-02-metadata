@@ -39,6 +39,13 @@ describe('formatter.js', () => {
             expect(resultText).toBe("");
             expect(resultCSV).toBe("");
         });
+
+        it('does not generate broken links when uuid is missing in default list format', () => {
+            const results = new Set([{ uuid: "", name: "Orphan Note", tags: [] }]);
+            const { resultText, resultCSV } = generateOutput(results, [], "archived");
+            expect(resultText).toBe("- Orphan Note");
+            expect(resultCSV).toBe('"Orphan Note"');
+        });
     });
 
     describe('appendSummary — Happy Path', () => {
