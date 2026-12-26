@@ -1,14 +1,15 @@
 import { runMetadataPlugin } from './lib/main.js';
 import { createMDLinkFromNoteHandle } from './lib/utils.js';
 import { renderMetadataEmbed } from './lib/embed.js';
-import { openMetadataDashboard, handleEmbedCall } from './lib/embedHandlers.js';
+import { openMetadataDashboard, openMetadataSettings, handleEmbedCall } from './lib/embedHandlers.js';
 
 export default {
     insertText: {
         "Name_Tag": runMetadataPlugin
     },
     appOption: {
-        "Open Metadata Dashboard": openMetadataDashboard
+        "Open Metadata Dashboard": openMetadataDashboard,
+        "Metadata Plugin Settings": openMetadataSettings
     },
     renderEmbed(app) {
         return renderMetadataEmbed(app);
