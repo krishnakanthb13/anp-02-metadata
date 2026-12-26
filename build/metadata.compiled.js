@@ -4149,10 +4149,26 @@ var EMBED_SCRIPT_UI = `    // \u2500\u2500 Helpers \u2500\u2500
         showNotice("Nothing to save", "No notes match the current filters.", { state: "done", showOk: true });
         return;
       }
+      const sourceLabel = (document.getElementById("modePill") && document.getElementById("modePill").textContent) || state.activeSource || "Cached Vault";
+      const summary = {
+        source: sourceLabel,
+        groupMode: state.groupMode,
+        selectedGroups: Array.from(state.selectedGroups || []),
+        excludedGroups: Array.from(state.excludedGroups || []),
+        tagMode: state.tagMode,
+        selectedTags: Array.from(state.selectedTags || []).map(t => t === UNTAGGED_SENTINEL ? "Untagged" : t),
+        excludedTags: Array.from(state.excludedTags || []).map(t => t === UNTAGGED_SENTINEL ? "Untagged" : t),
+        excludeSubtags: Boolean(state.excludeSubtags),
+        keyword: state.keyword || "",
+        exactMatch: Boolean(state.exactMatch),
+        sortBy: state.sortBy || "name_asc",
+        lastRefreshedAt: state.activeRefreshedAt || state.lastRefreshedAt || null
+      };
       window.callAmplenotePlugin("saveToNote", {
         notes: state.filteredNotes,
         format,
-        target
+        target,
+        summary
       }).catch(console.error);
     });
 
@@ -4527,6 +4543,37 @@ function formatSaveNoteText(notes, saveFormat) {
     return `- ${link}${tags}${pub}`;
   }).join("\n");
 }
+function formatSaveSummary(summary, notesCount, saveFormat, filename) {
+  const s = summary && typeof summary === "object" ? summary : {};
+  const formatList = (items) => {
+    if (!Array.isArray(items) || !items.length) return "None";
+    return items.map((v) => sanitizeInlineText(v)).filter(Boolean).join(", ") || "None";
+  };
+  const groupMode = typeof s.groupMode === "string" && s.groupMode.trim() ? sanitizeInlineText(s.groupMode.trim()) : "FREE";
+  const tagMode = typeof s.tagMode === "string" && s.tagMode.trim() ? sanitizeInlineText(s.tagMode.trim()) : "FREE";
+  const keyword = typeof s.keyword === "string" && s.keyword.trim() ? `${sanitizeInlineText(s.keyword.trim())}${s.exactMatch ? " (exact match)" : ""}` : "None";
+  const refreshed = typeof s.lastRefreshedAt === "number" && Number.isFinite(s.lastRefreshedAt) ? new Date(s.lastRefreshedAt).toLocaleString() : "Unknown";
+  const source = typeof s.source === "string" && s.source.trim() ? sanitizeInlineText(s.source.trim()) : "Cached Vault";
+  const sortBy = typeof s.sortBy === "string" && s.sortBy.trim() ? sanitizeInlineText(s.sortBy.trim()) : "name_asc";
+  const tagsIncluded = formatList(s.selectedTags);
+  const subtagSuffix = s.excludeSubtags && tagsIncluded !== "None" ? " (exclude child subtags)" : "";
+  const lines = [
+    `### Report Details: <!-- {"collapsed":true} -->`,
+    `- Number of notes: ${notesCount}`,
+    `- Source: ${source}`,
+    `- Groups included (${groupMode}): ${formatList(s.selectedGroups)}`,
+    `- Groups excluded: ${formatList(s.excludedGroups)}`,
+    `- Tags included (${tagMode}): ${tagsIncluded}${subtagSuffix}`,
+    `- Tags excluded: ${formatList(s.excludedTags)}`,
+    `- Keyword filter: ${keyword}`,
+    `- Sort: ${sortBy}`,
+    `- Format to insert: ${saveFormat}`,
+    `- Filename: ${filename}`,
+    `- Last refreshed: ${refreshed}`
+  ];
+  return `${lines.join("\n")}
+`;
+}
 async function insertTextInChunks(app, uuid, text) {
   const chunks = splitIntoChunks(text);
   for (const chunk of chunks) {
@@ -4679,8 +4726,12 @@ async function handleEmbedCall(app, actionName, payload) {
     try {
       const notes = rawNotes.filter((item) => item !== null && item !== void 0).map(parseEmbedNoteItem).filter(Boolean);
       if (!notes.length) throw new Error("No notes to save.");
-      const text = formatSaveNoteText(notes, saveFormat);
-      const created = await app.createNote(generateFilename(), [REPORT_TAG]);
+      const filename = generateFilename();
+      const summary = isStructured && payload.summary ? payload.summary : null;
+      const text = `${formatSaveNoteText(notes, saveFormat)}
+
+${formatSaveSummary(summary, notes.length, saveFormat, filename)}`;
+      const created = await app.createNote(filename, [REPORT_TAG]);
       const newUUID = typeof created === "string" ? created : created ? created.uuid : null;
       if (!newUUID) throw new Error("Failed to create a new report note.");
       await insertTextInChunks(app, newUUID, text);
@@ -4712,9 +4763,23 @@ var metadata_default = {
     "Open Metadata Dashboard": openMetadataDashboard,
     "Metadata Plugin Settings": openMetadataSettings
   },
+  /**
+   * Renders the standalone HTML document for the Metadata Dashboard embed.
+   *
+   * @param {object} app - The Amplenote plugin app instance.
+   * @returns {string} Complete HTML markup for the embed iframe.
+   */
   renderEmbed(app) {
     return renderMetadataEmbed(app);
   },
+  /**
+   * Dispatches RPC calls sent from the Metadata Dashboard embed client.
+   *
+   * @param {object} app - The Amplenote plugin app instance.
+   * @param {string} actionName - Embed action identifier (`refreshNotes`, `navigateNote`, `saveToNote`).
+   * @param {*} payload - Action-specific payload object or legacy array.
+   * @returns {Promise<object|undefined>} Structured response payload for the embed client.
+   */
   onEmbedCall(app, actionName, payload) {
     return handleEmbedCall(app, actionName, payload);
   },

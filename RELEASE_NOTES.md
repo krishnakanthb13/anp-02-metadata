@@ -1,3 +1,34 @@
+## v0.0.29 (2026-12-26)
+
+### 🚀 New Features
+- **Interactive Web Embed Dashboard**: Launch via `Open Metadata Dashboard` (Sidebar Peek Viewer or Full Embed) with 8 curated themes (4 light + 4 dark), collapsible 3-section filter panel, horizontally scrollable note pill grid, tag hover popover, and keyboard shortcuts (`?`).
+- **2-Column Group Filter Pill Grid**: Group and quick-view filter chips now render in an equal-width 2-column CSS grid (`minmax(0, 1fr)`) with clean ellipsis truncation.
+- **Metadata Plugin Settings**: New `Metadata Plugin Settings` app option lets you switch default `Output Mode` (`bullet` vs `sentence`) at any time after first run.
+- **Rich Filtering & Exports**: Keyword search with exact match and quote-aware `AND` / `OR` / `NOT` operators (plus parentheses), hierarchical `/` Tag Tree (FREE/OR/AND + exclude subtags), and exports to Markdown (table/list), JSON, plain text, and CSV (with BOM and Markdown escaping).
+
+### ⚡ Improvements
+- **Save to New Report Note Only**: Removed the `Save to Current Note` menu option from the embed dashboard (where missing note context could fail) so saving always creates a clean, timestamped report note under `-reports/-metadata-reports` with chunked writes and a collapsed `### Report Details:` footer mirroring the legacy summary.
+- **IndexedDB Caching & Responsiveness**: Base vault caching with 1-hour on-demand TTL, base-timestamp invalidation, stale record cleanup, live-status groups always fetched fresh, and request sequencing tokens to ignore stale responses.
+- **Consistent Sorting & Filtering**: Uniform client-side name filtering and tag-primary/name-secondary sorting across all report methods; `published_only` skips `published: false` handles and reports skipped/failed lookups.
+- **Accessibility & Hardening**: Accessible `<button>` collapsible headers (`aria-expanded`), keyboard-operable tag tree carets with ARIA states, focus trap/restore on modals, early theme bootstrap, and `prefers-reduced-motion` support.
+
+### 🐛 Bug Fixes
+- **Critical & High Audit Fixes**: Error payloads from `refreshNotes` no longer overwrite caches or show false success; fixed first-run `Output Mode` scalar/array parsing; fixed `type: "tags"` array/string handling (up to 10 tags with `^` negation); fixed refreshing local `Untitled`/`Untagged` views; fixed active-group exclusion and chip-removal recomputation; guarded refresh while loading and guarded shortcuts inside modals.
+- **Formatting & Export Fixes**: Fixed legacy formatter crashes and tag/publicURL mix-ups; fixed `tags_only` deduplication, `lineCount`, sentence-mode table `/` placement, and chunked `insertNoteContent` writes under 100k characters.
+
+### 📚 Documentation
+- Synced `README.md` (added `Output Mode` and `Last Embed View` settings table rows, 2-column grid, Save to New Report Note, and verified `173,863` byte bundle size), `CODE_DOCUMENTATION.md`, `SECURITY.md`, `ds.md`, and `metadata.txt`.
+- Added plugin file-header and JSDoc annotations in `metadata.js`.
+- Updated `youtube/PREP.md` with full v0.0.29 packaging and Gemini 3.8 Flash TTS Director Prompt + synchronized walkthrough script.
+
+### 🏗️ Infrastructure & Maintenance
+- Modularized codebase with shared `lib/markdown.js` escaping/URL helpers and `lib/embed/*` submodules.
+- Added `test/markdown.test.js` and `test/embedScript.test.js` (jsdom); updated `saveToNote` tests (**9 suites, 125 tests passing**).
+- Rebuilt production bundle: `anp-02-metadata/build/metadata.compiled.js` (`177,495` bytes, IIFE, no module syntax).
+- Links: [Install](https://www.amplenote.com/plugins/WL34r5m5xnFX2C1bVcL7RypF) · [YouTube](https://youtu.be/6_ADsWS1ZK0)
+
+---
+
 ## [Unreleased] — Code Audit Remediation (2026-12-25)
 
 ### Fixed

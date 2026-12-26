@@ -2,6 +2,9 @@
 
 Get a dump of your Note Names, and their Tags. In various Formats and Methods, to cater best to your requirements — via either the `{Name_Tag}` prompt workflow or the interactive Web Embed Dashboard.
 
+- **Install from Amplenote Plugin Directory**: https://www.amplenote.com/plugins/WL34r5m5xnFX2C1bVcL7RypF
+- **Video Walkthrough (YouTube)**: https://youtu.be/6_ADsWS1ZK0
+
 ## Installation
 
 1. **Create a Plugin Note**: Create a new note in Amplenote (e.g., named "Metadata Plugin").
@@ -12,6 +15,8 @@ Get a dump of your Note Names, and their Tags. In various Formats and Methods, t
 | `name` | Metadata |
 | `description` | Get a dump of your Note Names, and their Tags. In various Formats and Methods, to cater best to your requirements. |
 | `icon` | account_tree |
+| `setting` | Output Mode |
+| `setting` | Last Embed View |
 
 3. **Insert Code Block**: Below the table, create a single JavaScript code block (type ` ```javascript `).
 4. **Paste Compiled Code**: Copy the content from `build/metadata.compiled.js` and paste it inside that code block.
@@ -30,10 +35,10 @@ Get a dump of your Note Names, and their Tags. In various Formats and Methods, t
 - **`Metadata Plugin Settings`** (`appOption`): Changes the persisted default list layout (`bullet` vs `sentence`) after first run.
 - **`Open Metadata Dashboard`** (`appOption`): Prompts for Peek Viewer (Sidebar) or Full Embed (Dashboard), persists the last choice in settings, falls back to fullscreen when mobile sidebar is unavailable, and opens the interactive dashboard with:
   - 8 curated themes (4 light + 4 dark) persisted to `localStorage` with an early theme bootstrap to avoid theme flash.
-  - Collapsible 3-section left panel: keyword search (exact match, quote-aware AND/OR/NOT with parentheses, precompiled per filter change), group filter (quick views + OR/AND/exclude), and hierarchical `/` tag tree filter (FREE/OR/AND + exclude subtags), with keyboard-operable folders and ARIA states.
+  - Collapsible 3-section left panel: keyword search (exact match, quote-aware AND/OR/NOT with parentheses, precompiled per filter change), group filter (quick views + 2-column equal-width pill grid + OR/AND/exclude), and hierarchical `/` tag tree filter (FREE/OR/AND + exclude subtags), with keyboard-operable folders and ARIA states.
   - Horizontally scrollable multi-row note pill grid with tag hover popover, open-note icon, and accessible note-title buttons.
   - IndexedDB base vault & lazy on-demand caching (1-hour on-demand TTL, base-timestamp invalidation, stale-record cleanup, and live-status groups always fetched fresh).
-  - Save to New Report Note (table/list) with timestamped report names and chunked writes; download as `.md`, `.json`, `.txt`, or `.csv` with CSV BOM and Markdown escaping.
+  - Save to New Report Note (table/list) with timestamped report names, chunked writes, and a collapsed `### Report Details:` footer; download as `.md`, `.json`, `.txt`, or `.csv` with CSV BOM and Markdown escaping.
   - Error payloads from `refreshNotes` are surfaced as failures (never written as empty caches); request sequencing ignores stale responses and disables refresh while loading.
   - Keyboard shortcuts modal (`?`), preferences persistence, offline banner, and `prefers-reduced-motion` support.
 
@@ -56,8 +61,8 @@ anp-02-metadata/
     ├── embed.js                ← HTML document assembler exporting renderMetadataEmbed(app) + early theme bootstrap
     └── embed/                  ← Modular embed assets + index.js barrel
         ├── index.js            ← Barrel re-exporting all embed modules
-        ├── styles.js           ← CSS (8 themes, layout, modals, responsive, reduced-motion, focus states)
-        ├── template.js         ← HTML body markup (accessible collapsible headers, controls, modals, footer)
+        ├── styles.js           ← CSS (8 themes, 2-column group pill grid, layout, modals, responsive, reduced-motion, focus states)
+        ├── template.js         ← HTML body markup (accessible collapsible headers, Save to New Report Note menu, controls, modals, footer)
         ├── scriptState.js      ← Constants, theme/group config, cache keys/TTL, request sequence state
         ├── scriptCache.js      ← IndexedDB cache with error handling/cleanup, sequenced base/on-demand fetching, group merging
         ├── scriptFilters.js    ← Quote-aware keyword parser, hierarchical tag tree, group/tag modes, exclusion loading & reset
@@ -78,7 +83,7 @@ See [CODE_DOCUMENTATION.md](CODE_DOCUMENTATION.md) for concise technical notes a
 - **Test suites**: 9/9 passed ✅
 - **Tests**: 125/125 passed ✅
 - **Confidence score**: 9.6/10 (see [test/metadata.test.md](test/metadata.test.md))
-- **Bundle**: `anp-02-metadata/build/metadata.compiled.js` — `175,614` bytes (IIFE, no `export default`)
+- **Bundle**: `anp-02-metadata/build/metadata.compiled.js` — `177,495` bytes (IIFE, no `export default`)
 
 ### Build & Test Commands (from repo root)
 ```powershell

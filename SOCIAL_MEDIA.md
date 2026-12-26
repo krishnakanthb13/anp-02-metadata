@@ -1,3 +1,81 @@
+# Released: Metadata Plugin v0.0.29
+
+## LinkedIn
+Excited to share v0.0.29 of the Metadata Plugin for Amplenote!
+
+This update brings the full interactive Web Embed Dashboard alongside the classic {Name_Tag} report workflow, making it much faster to audit, filter, and export notes across large vaults.
+
+What's new in v0.0.29:
+- Interactive Dashboard (Sidebar Peek Viewer or Full Embed) with 8 curated themes (4 light + 4 dark) and persistent preferences
+- 2-column equal-width group filter pill grid for cleaner scanning alongside Quick Views and OR/AND/exclude controls
+- Hierarchical Tag Tree filter with FREE/OR/AND modes, subtag exclusion, and keyboard navigation
+- Quote-aware boolean keyword search with AND, OR, NOT, and parentheses
+- Save to New Report Note (Table or List) for reliable, timestamped exports without losing context, plus local downloads as Markdown, JSON, plain text, and CSV (with BOM and proper escaping)
+- New Metadata Plugin Settings option to switch between bullet and sentence output modes anytime
+- Full code audit remediation: safer IndexedDB caching with 1-hour on-demand TTL, request sequencing, chunked writes, and 125 passing unit tests across 9 suites
+
+Check out the open-source code, install link, and video walkthrough below:
+Install: https://www.amplenote.com/plugins/WL34r5m5xnFX2C1bVcL7RypF
+YouTube: https://youtu.be/6_ADsWS1ZK0
+GitHub: https://github.com/krishnakanthb13/amplenote_stg_plugins/tree/main/anp-02-metadata
+
+#OpenSource #Amplenote #Dev #Update #PKM #Productivity #JavaScript #NoteTaking
+
+## Twitter / X
+Metadata Plugin v0.0.29 for Amplenote is out! 🚀
+
+Interactive dashboard, 8 themes, 2-col group grid, Tag Tree, boolean search & Save to New Report Note.
+
+Install: https://www.amplenote.com/plugins/WL34r5m5xnFX2C1bVcL7RypF
+Demo: https://youtu.be/6_ADsWS1ZK0
+
+## Bluesky
+Metadata Plugin v0.0.29 for Amplenote is live! 🚀 Interactive dashboard, 8 themes, 2-col group grid, Tag Tree, boolean search & Save to New Report Note.
+
+Install: https://www.amplenote.com/plugins/WL34r5m5xnFX2C1bVcL7RypF
+Demo: https://youtu.be/6_ADsWS1ZK0 #Amplenote #PKM
+
+## Mastodon
+Released **Metadata Plugin v0.0.29** for Amplenote! 🚀
+
+- Dashboard (8 themes) + 2-col group grid + Tag Tree + boolean search
+- Save to New Report Note (w/ Report Details footer) + MD/JSON/TXT/CSV
+- 9/9 test suites (125 tests) passing
+
+Install: https://www.amplenote.com/plugins/WL34r5m5xnFX2C1bVcL7RypF
+Demo: https://youtu.be/6_ADsWS1ZK0
+Source: https://github.com/krishnakanthb13/amplenote_stg_plugins/tree/main/anp-02-metadata
+
+#Amplenote #OpenSource #PKM
+
+## Reddit
+**Subreddits**: r/Amplenote, r/NoteTaking, r/PKM, r/Productivity, r/javascript, r/SideProject
+**Title**: Metadata Plugin v0.0.29 for Amplenote — Interactive Dashboard, 2-Column Group Filters, Tag Tree & Full Audit Overhaul
+
+Hey everyone, I just shipped **v0.0.29** of the open-source **Metadata Plugin** for Amplenote.
+
+In addition to the classic `{Name_Tag}` command for quick reports, v0.0.29 delivers a hardened, interactive Web Embed Dashboard designed to make auditing and exploring large Amplenote vaults fast and painless.
+
+**What's new in v0.0.29:**
+- **Interactive Dashboard**: Open it in the Peek Viewer (Sidebar) or Full Embed mode, with 8 themes (4 light, 4 dark), keyboard shortcuts (`?`), and an offline-friendly IndexedDB cache.
+- **Cleaner 2-Column Group Filter Grid**: Group and quick-view pills now sit in an equal-width 2-column grid with ellipsis truncation so the sidebar stays tidy and easy to scan.
+- **Tag Tree & Boolean Search**: Filter with a hierarchical `/` Tag Tree (FREE/OR/AND + exclude child subtags) and a quote-aware keyword parser supporting `AND`, `OR`, `NOT`, and parentheses.
+- **Reliable Saves & Exports**: Simplified the embed save menu to **Save to New Report Note** (Table or List) so it always creates a timestamped report note under `-reports/-metadata-reports` with chunked writes and a collapsed Report Details footer. Local downloads support `.md`, `.json`, `.txt`, and `.csv` (with BOM and Markdown escaping).
+- **Settings Menu**: Added `Metadata Plugin Settings` to toggle default `Output Mode` (`bullet` vs `sentence`) after first run.
+
+**Under the hood:**
+- Modularized into `lib/markdown.js` and `lib/embed/*` submodules, bundled via `esbuild` into a single IIFE.
+- Completed a full code audit pass: error-safe RPC caching, request sequencing tokens, Amplenote-only navigation allowlist, and bounded concurrency for public URL / content lookups.
+- **9 test suites / 125 tests passing**, including a new jsdom client-script suite.
+
+- **Install from Amplenote Plugin Directory**: https://www.amplenote.com/plugins/WL34r5m5xnFX2C1bVcL7RypF
+- **Video Walkthrough (YouTube)**: https://youtu.be/6_ADsWS1ZK0
+- **Source & Bundle (GitHub)**: https://github.com/krishnakanthb13/amplenote_stg_plugins/tree/main/anp-02-metadata
+
+Let me know what you think of the new 2-column filter layout and dashboard workflow!
+
+---
+
 # Released: Metadata Plugin v0.0.1
 
 ## LinkedIn

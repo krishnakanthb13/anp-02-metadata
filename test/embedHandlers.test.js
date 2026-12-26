@@ -294,7 +294,7 @@ describe('embedHandlers.js', () => {
             expect(app.createNote).toHaveBeenCalled();
             expect(app.insertNoteContent).toHaveBeenCalledWith(
                 { uuid: 'new-report-uuid' },
-                '- Test Note 1 [tag1, tag2]\n- Test Note 2 [work]',
+                expect.stringContaining('- Test Note 1 [tag1, tag2]\n- Test Note 2 [work]\n\n### Report Details: <!-- {"collapsed":true} -->'),
                 { atEnd: true }
             );
             expect(app.alert).toHaveBeenCalledWith(expect.stringContaining('new Metadata Report note'));
@@ -320,7 +320,7 @@ describe('embedHandlers.js', () => {
             expect(app.createNote).toHaveBeenCalled();
             expect(app.insertNoteContent).toHaveBeenCalledWith(
                 { uuid: 'new-report-uuid' },
-                '| Note Name | Tags |\n|---|---|\n| [Note A](https://www.amplenote.com/notes/uuid-a) | alpha, beta |',
+                expect.stringContaining('| Note Name | Tags |\n|---|---|\n| [Note A](https://www.amplenote.com/notes/uuid-a) | alpha, beta |\n\n### Report Details: <!-- {"collapsed":true} -->'),
                 { atEnd: true }
             );
             expect(result).toEqual({ success: true, format: 'table', target: 'new' });
@@ -362,7 +362,7 @@ describe('embedHandlers.js', () => {
             expect(app.createNote).toHaveBeenCalled();
             expect(app.insertNoteContent).toHaveBeenCalledWith(
                 { uuid: 'new-report-uuid' },
-                '- Note A',
+                expect.stringContaining('- Note A\n\n### Report Details: <!-- {"collapsed":true} -->'),
                 { atEnd: true }
             );
             expect(result).toEqual({ success: true, format: 'list', target: 'new' });
@@ -379,18 +379,36 @@ describe('embedHandlers.js', () => {
             const result = await handleEmbedCall(app, 'saveToNote', {
                 format: 'list',
                 target: 'new',
-                notes: [{ name: 'Note A', uuid: 'u1', tags: ['t'] }]
+                notes: [{ name: 'Note A', uuid: 'u1', tags: ['t'] }],
+                summary: {
+                    source: 'Cached Vault',
+                    groupMode: 'OR',
+                    selectedGroups: ['archived'],
+                    excludedGroups: ['deleted'],
+                    tagMode: 'AND',
+                    selectedTags: ['work'],
+                    excludedTags: ['old'],
+                    excludeSubtags: true,
+                    keyword: 'alpha',
+                    exactMatch: true,
+                    sortBy: 'updated_desc'
+                }
             });
 
             expect(app.createNote).toHaveBeenCalledWith(
                 expect.stringMatching(/^Metadata_1\.0_Report_\d{6}_\d{6}$/),
                 ['-reports/-metadata-reports']
             );
-            expect(app.insertNoteContent).toHaveBeenCalledWith(
-                { uuid: 'new-uuid' },
-                '- [Note A](https://www.amplenote.com/notes/u1) [t]',
-                { atEnd: true }
-            );
+            const savedContent = app.insertNoteContent.mock.calls[0][1];
+            expect(savedContent).toContain('- [Note A](https://www.amplenote.com/notes/u1) [t]');
+            expect(savedContent).toContain('### Report Details: <!-- {"collapsed":true} -->');
+            expect(savedContent).toContain('- Number of notes: 1');
+            expect(savedContent).toContain('- Groups included (OR): archived');
+            expect(savedContent).toContain('- Groups excluded: deleted');
+            expect(savedContent).toContain('- Tags included (AND): work (exclude child subtags)');
+            expect(savedContent).toContain('- Tags excluded: old');
+            expect(savedContent).toContain('- Keyword filter: alpha (exact match)');
+            expect(savedContent).toContain('- Sort: updated_desc');
             expect(app.navigate).toHaveBeenCalledWith('https://www.amplenote.com/notes/new-uuid');
             expect(result).toEqual({ success: true, format: 'list', target: 'new' });
         });

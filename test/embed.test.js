@@ -128,7 +128,7 @@ describe('embed.js & metadata.js embed handlers — Upgraded UI & Handlers', () 
             expect(appMock.createNote).toHaveBeenCalled();
             expect(appMock.insertNoteContent).toHaveBeenCalledWith(
                 { uuid: "new-report-uuid" },
-                "- Test Note 1 [tag1, tag2]\n- Test Note 2 [work]",
+                expect.stringContaining("- Test Note 1 [tag1, tag2]\n- Test Note 2 [work]\n\n### Report Details: <!-- {\"collapsed\":true} -->"),
                 { atEnd: true }
             );
             expect(appMock.alert).toHaveBeenCalledWith(expect.stringContaining("new Metadata Report note"));
@@ -156,7 +156,7 @@ describe('embed.js & metadata.js embed handlers — Upgraded UI & Handlers', () 
             expect(appMock.createNote).toHaveBeenCalled();
             expect(appMock.insertNoteContent).toHaveBeenCalledWith(
                 { uuid: "new-report-uuid" },
-                "| Note Name | Tags |\n|---|---|\n| [Note A](https://www.amplenote.com/notes/uuid-a) | alpha, beta |",
+                expect.stringContaining("| Note Name | Tags |\n|---|---|\n| [Note A](https://www.amplenote.com/notes/uuid-a) | alpha, beta |\n\n### Report Details: <!-- {\"collapsed\":true} -->"),
                 { atEnd: true }
             );
             expect(result).toEqual({ success: true, format: "table", target: "new" });
