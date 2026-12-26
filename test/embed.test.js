@@ -67,6 +67,12 @@ describe('embed.js & metadata.js embed handlers — Upgraded UI & Handlers', () 
             expect(html).toContain('excludedTags');
             expect(html).toContain('excludedGroups');
             expect(html).toContain('id="excludeSubtagsChk"');
+
+            // Date sorting options
+            expect(html).toContain('value="created_desc"');
+            expect(html).toContain('value="created_asc"');
+            expect(html).toContain('value="updated_desc"');
+            expect(html).toContain('value="updated_asc"');
         });
     });
 
@@ -104,12 +110,11 @@ describe('embed.js & metadata.js embed handlers — Upgraded UI & Handlers', () 
     });
 
     describe('metadata.js — onEmbedCall handler', () => {
-        it('handles legacy array saveToNote as list and appends to current note', async () => {
+        it('handles legacy array saveToNote as list and saves to a new report note', async () => {
             const appMock = {
-                context: {
-                    noteUUID: "current-note-uuid"
-                },
+                createNote: jest.fn().mockResolvedValue("new-report-uuid"),
                 insertNoteContent: jest.fn().mockResolvedValue(),
+                navigate: jest.fn().mockResolvedValue(true),
                 alert: jest.fn()
             };
 
@@ -120,25 +125,27 @@ describe('embed.js & metadata.js embed handlers — Upgraded UI & Handlers', () 
 
             const result = await metadata.onEmbedCall(appMock, "saveToNote", payload);
 
+            expect(appMock.createNote).toHaveBeenCalled();
             expect(appMock.insertNoteContent).toHaveBeenCalledWith(
-                { uuid: "current-note-uuid" },
+                { uuid: "new-report-uuid" },
                 "- Test Note 1 [tag1, tag2]\n- Test Note 2 [work]",
                 { atEnd: true }
             );
-            expect(appMock.alert).toHaveBeenCalledWith(expect.stringContaining("current note"));
-            expect(result).toEqual({ success: true, format: "list", target: "current" });
+            expect(appMock.alert).toHaveBeenCalledWith(expect.stringContaining("new Metadata Report note"));
+            expect(result).toEqual({ success: true, format: "list", target: "new" });
         });
 
         it('handles structured saveToNote as table', async () => {
             const appMock = {
-                context: { noteUUID: "current-note-uuid" },
+                createNote: jest.fn().mockResolvedValue("new-report-uuid"),
                 insertNoteContent: jest.fn().mockResolvedValue(),
+                navigate: jest.fn().mockResolvedValue(true),
                 alert: jest.fn()
             };
 
             const payload = {
                 format: "table",
-                target: "current",
+                target: "new",
                 notes: [
                     { name: "Note A", uuid: "uuid-a", tags: ["alpha", "beta"] }
                 ]
@@ -146,12 +153,13 @@ describe('embed.js & metadata.js embed handlers — Upgraded UI & Handlers', () 
 
             const result = await metadata.onEmbedCall(appMock, "saveToNote", payload);
 
+            expect(appMock.createNote).toHaveBeenCalled();
             expect(appMock.insertNoteContent).toHaveBeenCalledWith(
-                { uuid: "current-note-uuid" },
+                { uuid: "new-report-uuid" },
                 "| Note Name | Tags |\n|---|---|\n| [Note A](https://www.amplenote.com/notes/uuid-a) | alpha, beta |",
                 { atEnd: true }
             );
-            expect(result).toEqual({ success: true, format: "table", target: "current" });
+            expect(result).toEqual({ success: true, format: "table", target: "new" });
         });
 
         it('returns lastRefreshedAt and preserves publicURL in refreshNotes', async () => {
@@ -170,6 +178,37 @@ describe('embed.js & metadata.js embed handlers — Upgraded UI & Handlers', () 
             expect(res.notes).toEqual([
                 { uuid: "u1", name: "Published Note", tags: [], publicURL: "https://public.amplenote.com/abc" }
             ]);
+        });
+    });
+
+    describe('metadata.js — settings appOption', () => {
+        it('exposes Metadata Plugin Settings and updates Output Mode', async () => {
+            const appMock = {
+                settings: { "Output Mode": "bullet" },
+                prompt: jest.fn().mockResolvedValue("sentence"),
+                setSetting: jest.fn().mockResolvedValue(),
+                alert: jest.fn()
+            };
+
+            const result = await metadata.appOption["Metadata Plugin Settings"](appMock);
+
+            expect(result).toBe(true);
+            expect(appMock.setSetting).toHaveBeenCalledWith("Output Mode", "sentence");
+        });
+    });
+
+    describe('renderMetadataEmbed — accessibility & hardening', () => {
+        it('uses accessible sidebar header buttons, early theme bootstrap, and escaping helpers', () => {
+            const html = renderMetadataEmbed({});
+            expect(html).toContain('class="side-head" data-toggle-section="notesFilterSection" aria-expanded="true"');
+            expect(html).toContain('aria-level');
+            expect(html).toContain('escapeLinkLabel');
+            expect(html).toContain('formatNoteLink');
+            expect(html).toContain('escapeTableCell');
+            expect(html).toContain('metadata_plugin_theme_v2');
+            expect(html).not.toContain('Save to Current Note');
+            expect(html).not.toContain('data-save-target="current"');
+            expect(html).toContain('Save to New Report Note');
         });
     });
 });
