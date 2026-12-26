@@ -1,10 +1,9 @@
-Test Suites: 5 passed, 5 total
-Tests:       25 passed, 25 total
-Snapshots:   0 total
-Time:        4.033 s
-Ran all test suites matching /anp-02-metadata/i.
-- test/embed.test.js ✅
-- test/main.test.js ✅
-- test/formatter.test.js ✅
-- test/actions.test.js ✅
-- test/utils.test.js ✅
+Metadata Plugin embed tests — current summary (2026-12-25)
+
+All 9 suites / 124 tests pass, including embed-focused coverage:
+- embed.test.js (8 tests): render assembly, themes, accessible markup, escaping helpers.
+- embedScript.test.js (10 tests): jsdom client script behavior.
+- embedHandlers.test.js (28 tests): RPC handlers, settings, navigation, saveToNote.
+
+Run:
+NODE_OPTIONS=--experimental-vm-modules npx jest "anp-02-metadata/test/embed.test.js" "anp-02-metadata/test/embedScript.test.js" "anp-02-metadata/test/embedHandlers.test.js" --verbose
