@@ -3,19 +3,21 @@
 
 name: Metadata
 icon: account_tree
-description: Get a dump of your Note Names, and their Tags. In various Formats and Methods, to cater best of your requirements. With extensive ways to choose and filter the data that you are looking for.
+description: Get a dump of your Note Names, and their Tags. In various Formats and Methods, to cater best to your requirements. With extensive ways to choose and filter the data that you are looking for.
 setting: Output Mode
 setting: Last Embed View
 instructions: 
 
 -- Manual Testing --
-
-
+- [x] Automated: 9 suites / 125 tests passing (2026-12-25 Code Audit Remediation + excluded-group notice fix)
+- [x] Verified generated embed script syntax + regex escaping in jsdom
+- [ ] In-Amplenote manual verification: failed refresh error surface, local quick-view refresh, excluded-chip removal, current-note save failure, sentence-mode table rendering, large (>100k) save chunking
 
 -- Future Scope --
 
 - [ ] Create an Indexer - Create a Note for one Tag (Name - Index) + Its respective Tag tagged + All the list of Notes linked.
-- [ ] Create an additional option - For sorting by created date and modified date. Along with the Name & Tag Sorting.
-- [ ] Needs after cleanup - Making the Code Clean + Formatted If possible!
+- [ ] CLI prompt: Add sorting by created/modified date (embed already supports date sorting).
+- [x] Cleanup: Code modularized, formatted, and documented.
+- [ ] Optional: include filter dimensions in future on-demand cache keys if payload filters are ever exposed in the embed.
 
 -- END --
