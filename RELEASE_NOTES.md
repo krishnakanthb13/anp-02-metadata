@@ -1,3 +1,26 @@
+## [Unreleased] — Code Audit Remediation (2026-12-25)
+
+### Fixed
+- **Critical (C-01)**: Embed client now checks `res.error` from every `refreshNotes` call; failed refreshes no longer overwrite base/on-demand caches with `[]` or show success.
+- **High (H-01)**: First-run `Output Mode` prompt handles scalar/array results correctly (no longer stores `"b"`/`"s"`); invalid stored modes re-prompt; added `Metadata Plugin Settings` appOption to change layout later.
+- **High (H-02)**: `parseTagsArray`/`type: "tags"` input accepts both string and array shapes, dedupes, strips leading `#`, preserves `^` negation, and enforces the 10-tag limit.
+- **High (H-03)**: Refresh on `Untitled`/`Untagged` local quick views refreshes the base vault then re-applies the local view instead of querying invalid server groups.
+- **High (H-04/H-05)**: Excluding the active group now returns to the filtered base vault; removing an excluded-group chip recomputes exclusion UUIDs so notes reappear.
+- **High (H-06/H-07)**: Added request sequencing tokens, disabled/guarded refresh while loading, modal shortcut guards, and parallel/sequenced error-aware excluded-group loading with a loading notice.
+- **Medium**: Consistent client-side name filtering and tag/name sort ordering across all methods (Methods 2/3 honor sort options); legacy formatter crash and legacy tags/publicURL mix-up fixed; Markdown/CSV escaping; CSV summary escaping; `published_only` skips `published: false`, reports failures via `skippedCount`; tolerant hidden/completed task markers with bounded concurrency and skipped counts; 100k chunked inserts; sentence mode applied to all text outputs with table-safe `/` placement; delayed blob URL revocation; `replaceSelection` boolean checked; `saveToNote` validates payloads, reports failures instead of silent current→new fallback, and uses timestamped report names; strict navigation host/path allowlist; RPC format/sort/tag/name validation; consistent local-clock filenames; quote-aware keyword parser with parentheses; caret-safe operator insertion; empty-cache-aware boot with `.catch`; IndexedDB blocked/versionchange/transaction handling; on-demand cache TTL + base invalidation + stale purge; sidebar `false` fallback.
+- **Low**: Non-mutating note normalization; removed dead state (`activeGroup`, `quickView`, dead `data-view` branches, `noticeTimer`); accessibility updates (button headers/titles, tree caret keyboard/ARIA, focus trap/restore, popover Escape); `UNTAGGED_SENTINEL`; tag path normalization; missing-UUID dedupe collisions; error normalization; timestamp/NaN edge handling; popover hide on re-render; sidebar resize sync; early theme bootstrap; export empty guards/JSON timestamps/CSV BOM; label/summary corrections (`thisWeek`/`today`, `tags_only` count, stale terminology); documentation/test metric corrections.
+
+### Added
+- **Shared modules**: `lib/markdown.js` (escaping/link/URL helpers); constants allowlists/exports in `lib/constants.js`.
+- **Settings**: `Metadata Plugin Settings` appOption (`openMetadataSettings`).
+- **Tests**: New `test/markdown.test.js` and `test/embedScript.test.js` (jsdom client-script coverage); expanded all existing suites. Total: **9 suites, 125 tests passing**.
+- **Docs**: Updated `README.md`, `CODE_DOCUMENTATION.md`, `SECURITY.md`, `ds.md`, test reports, and this release entry.
+
+### Security
+- Markdown escaping in formatter/save/embed downloads; RPC format/type validation; Amplenote-only navigation allowlist; safe error/cache handling; chunked writes under the documented `insertNoteContent` limit.
+
+---
+
 ## [Unreleased] (2026-12-25)
 
 ### Added

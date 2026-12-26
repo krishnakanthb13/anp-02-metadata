@@ -1,36 +1,37 @@
 Test Report — Metadata (anp-02-metadata)
-Date: 2026-12-25
+Date: 2026-12-25 (Code Audit Remediation)
 Runner: Jest (--experimental-vm-modules --verbose)
 
 Summary
 -------
-Total test suites   : 7 passed / 7 total
-Total tests         : 47
-Passed              : 47
+Total test suites   : 9 passed / 9 total
+Total tests         : 124
+Passed              : 124
 Failed              : 0
 Skipped             : 0
-Duration            : 9.946 s
-Confidence Score    : 9.5/10
+Duration            : ~7.8 s
+Confidence Score    : 9.6/10
 Regression Coverage : Yes
 
 Suite Breakdown
 ---------------
-PASS  anp-02-metadata/test/actions.test.js        (9 tests)
-PASS  anp-02-metadata/test/embed.test.js          (6 tests)
-PASS  anp-02-metadata/test/embedHandlers.test.js  (9 tests)
-PASS  anp-02-metadata/test/filters.test.js        (5 tests)
-PASS  anp-02-metadata/test/formatter.test.js      (6 tests)
-PASS  anp-02-metadata/test/main.test.js           (4 tests)
-PASS  anp-02-metadata/test/utils.test.js          (8 tests)
+PASS  anp-02-metadata/test/actions.test.js        (13 tests)
+PASS  anp-02-metadata/test/embed.test.js          (8 tests)
+PASS  anp-02-metadata/test/embedHandlers.test.js  (28 tests)
+PASS  anp-02-metadata/test/embedScript.test.js    (10 tests)
+PASS  anp-02-metadata/test/filters.test.js        (16 tests)
+PASS  anp-02-metadata/test/formatter.test.js      (14 tests)
+PASS  anp-02-metadata/test/main.test.js           (9 tests)
+PASS  anp-02-metadata/test/markdown.test.js       (5 tests)
+PASS  anp-02-metadata/test/utils.test.js          (21 tests)
 
 Key Regression Coverage
 -----------------------
-- insertNoteContent API usage (replacing nonexistent insertContent)
-- createNote returning either string UUID or { uuid } handle object
-- sentence mode leaving table headers/separators and ### Report Details intact
-- tags_only deduplication and natural sorting via Set<string>
-- standalone group reports (e.g. archived) running without dummy filters
-- lineCount accurately reporting 0 for empty results
-- default list formatting avoiding broken empty-UUID links
-- navigateNote encoding uuid and blocking non-HTTPS URLs
-- bounded-concurrency published_only public URL lookups with per-note error isolation
+- C-01: refreshNotes error payload never written as empty success / cache overwrite
+- H-01: scalar single-input prompt handled + invalid stored Output Mode re-prompts
+- H-02: array tags prompt normalized (dedupe/#/^/cap)
+- H-03: refresh on local Untitled/Untagged quick views refreshes base vault
+- H-04/H-05: exclude active group + remove excluded-group chip transitions
+- H-06/H-07: request sequencing, loading guard, stale response ignore, exclusion parallel/error handling
+- Medium/Low: escaping, legacy crash/parse fixes, chunked 100k inserts, sentence mode tables, selection false, navigation allowlist, RPC allowlists, settings appOption, accessibility, cache TTL/metadata
+- embed script syntax and regex escaping validated after template evaluation
