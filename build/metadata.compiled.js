@@ -1,11 +1,94 @@
 (() => {
 // anp-02-metadata/lib/constants.js
+var UNTITLED_NOTE_NAME = "Untitled Note";
+var REPORT_TAG = "-reports/-metadata-reports";
+var TAG_INPUT_LIMIT = 10;
+var MAX_NOTE_CONTENT_LENGTH = 1e5;
+var AMPLENOTE_APP_ORIGIN = "https://www.amplenote.com";
+var AMPLENOTE_NOTES_URL_PREFIX = "https://www.amplenote.com/notes/";
+var AMPLENOTE_PLUGIN_NOTES_PREFIX = "https://www.amplenote.com/notes/plugins/";
+var OUTPUT_MODES = /* @__PURE__ */ new Set(["bullet", "sentence"]);
+var VALID_SORT_VALUES = /* @__PURE__ */ new Set(["", "asc", "desc"]);
+var VALID_INSERT_OPTIONS = /* @__PURE__ */ new Set([
+  "current_note",
+  "new_note",
+  "download_md",
+  "download_csv",
+  "download_txt"
+]);
+var METHOD1_FORMATS = /* @__PURE__ */ new Set([
+  "both_table",
+  "names_only",
+  "tags_only",
+  "published_only",
+  "raw_data",
+  "empty_names_only",
+  "empty_tags_only"
+]);
+var FILTER_REQUIRED_FORMATS = /* @__PURE__ */ new Set(["both_table", "names_only", "tags_only", "raw_data"]);
+var REPORT_FORMAT_OPTIONS = [
+  { label: "Note Name & Tags (Table)", value: "both_table" },
+  // Method 1
+  { label: "Note Names Only", value: "names_only" },
+  // Method 1
+  { label: "Note Tags Only", value: "tags_only" },
+  // Method 1
+  { label: "Untitled Notes (Table)", value: "empty_names_only" },
+  // Method 1
+  { label: "Untagged Notes (Table)", value: "empty_tags_only" },
+  // Method 1
+  { label: "Undocumented Notes (w/Hidden-task/s)", value: "empty_content_only" },
+  // Method 2
+  { label: "Published Notes (Table)", value: "published_only" },
+  // Method 1
+  { label: "Archived - Grouped-folders", value: "archived" },
+  // Method 3
+  { label: "Vault Notes - Grouped-folders", value: "vault" },
+  // Method 3
+  { label: "Deleted Notes - Grouped-folders", value: "deleted" },
+  // Method 3
+  { label: "Active plugin notes - Grouped-folders", value: "plugin" },
+  // Method 3
+  { label: "Task Lists - Notes-having-tasks", value: "taskLists" },
+  // Method 3
+  { label: "Un-tagged - Notes-untagged", value: "untagged" },
+  // Method 3
+  { label: "Created by me - Shared-notes", value: "created" },
+  // Method 3
+  { label: "Shared publicly - Shared-notes", value: "public" },
+  // Method 3
+  { label: "Shared notes - Shared-notes", value: "shared" },
+  // Method 3
+  { label: "Notes shared with me  - Shared-notes", value: "shareReceived" },
+  // Method 3
+  { label: "Notes not created by me - Shared-notes", value: "notCreated" },
+  // Method 3
+  { label: "Notes I shared with others - Shared-notes", value: "shareSent" },
+  // Method 3
+  { label: "This week - Updated-date", value: "thisWeek" },
+  // Method 3
+  { label: "Today - Edited-date", value: "today" },
+  // Method 3
+  { label: "Notes Saving - Low-level-queries", value: "saving" },
+  // Method 3
+  { label: "Notes Downloading - Low-level-queries", value: "stale" },
+  // Method 3
+  { label: "Notes Indexing - Low-level-queries", value: "indexing" },
+  // Method 3
+  { label: "Raw data", value: "raw_data" }
+  // Method 1
+];
+var METHOD2_FORMATS = /* @__PURE__ */ new Set(["empty_content_only"]);
+var VALID_REPORT_FORMATS = new Set(REPORT_FORMAT_OPTIONS.map((option) => option.value));
+var GROUP_VALUES = new Set(
+  REPORT_FORMAT_OPTIONS.map((option) => option.value).filter((value) => !METHOD1_FORMATS.has(value) && !METHOD2_FORMATS.has(value))
+);
 var FILTER_OPTIONS = [
   // Tag selection input
   {
     label: "Select Tags to filter (Max 10)",
     type: "tags",
-    limit: 10,
+    limit: TAG_INPUT_LIMIT,
     placeholder: "Enter tag/'s' (Max 10)"
   },
   // Name filter input
@@ -55,129 +138,231 @@ var FILTER_OPTIONS = [
   {
     label: "Select Report Type (Mandatory)",
     type: "select",
-    options: [
-      { label: "Note Name & Tags (Table)", value: "both_table" },
-      // Method 1
-      { label: "Note Names Only", value: "names_only" },
-      // Method 1
-      { label: "Note Tags Only", value: "tags_only" },
-      // Method 1
-      { label: "Untitled Notes (Table)", value: "empty_names_only" },
-      // Method 1
-      { label: "Untagged Notes (Table)", value: "empty_tags_only" },
-      // Method 1
-      { label: "Undocumented Notes (w/Hidden-task/s)", value: "empty_content_only" },
-      // Method 2
-      { label: "Published Notes (Table)", value: "published_only" },
-      // Method 1
-      { label: "Archived - Grouped-folders", value: "archived" },
-      // Method 3
-      { label: "Vault Notes - Grouped-folders", value: "vault" },
-      // Method 3
-      { label: "Deleted Notes - Grouped-folders", value: "deleted" },
-      // Method 3
-      { label: "Active plugin notes - Grouped-folders", value: "plugin" },
-      // Method 3
-      { label: "Task Lists - Notes-having-tasks", value: "taskLists" },
-      // Method 3
-      { label: "Un-tagged - Notes-untagged", value: "untagged" },
-      // Method 3
-      { label: "Created by me - Shared-notes", value: "created" },
-      // Method 3
-      { label: "Shared publicly - Shared-notes", value: "public" },
-      // Method 3
-      { label: "Shared notes - Shared-notes", value: "shared" },
-      // Method 3
-      { label: "Notes shared with me  - Shared-notes", value: "shareReceived" },
-      // Method 3
-      { label: "Notes not created by me - Shared-notes", value: "notCreated" },
-      // Method 3
-      { label: "Notes I shared with others - Shared-notes", value: "shareSent" },
-      // Method 3
-      { label: "This week - Created-date", value: "thisWeek" },
-      // Method 3
-      { label: "Today - Created-date", value: "today" },
-      // Method 3
-      { label: "Notes Saving - Low-level-queries", value: "saving" },
-      // Method 3
-      { label: "Notes Downloading - Low-level-queries", value: "stale" },
-      // Method 3
-      { label: "Notes Indexing - Low-level-queries", value: "indexing" },
-      // Method 3
-      { label: "Raw data", value: "raw_data" }
-      // Method 1
-    ]
+    options: REPORT_FORMAT_OPTIONS
   }
 ];
 
+// anp-02-metadata/lib/markdown.js
+function sanitizeInlineText(value) {
+  return String(value ?? "").replace(/\r?\n/g, " ");
+}
+function escapeLinkLabel(value) {
+  return sanitizeInlineText(value).replace(/\\/g, "\\\\").replace(/\[/g, "\\[").replace(/\]/g, "\\]");
+}
+function escapeTableCell(value) {
+  return sanitizeInlineText(value).replace(/\|/g, "\\|");
+}
+function escapeDelimitedField(value) {
+  return sanitizeInlineText(value).replace(/\|/g, "\\|");
+}
+function formatMarkdownUrl(url) {
+  return sanitizeInlineText(url).trim().replace(/\)/g, "%29");
+}
+function buildNoteUrl(uuid) {
+  return `${AMPLENOTE_NOTES_URL_PREFIX}${encodeURIComponent(String(uuid))}`;
+}
+function formatNoteLink(name, uuid) {
+  return `[${escapeLinkLabel(name)}](${buildNoteUrl(uuid)})`;
+}
+
 // anp-02-metadata/lib/utils.js
+function normalizeError(error) {
+  if (error && typeof error.message === "string" && error.message) return error.message;
+  if (error === null || error === void 0) return "Unknown error";
+  return String(error);
+}
+function resolvePromptScalar(result) {
+  if (Array.isArray(result)) return result.length > 0 ? result[0] : void 0;
+  return result;
+}
+function normalizeNameFilter(value) {
+  if (typeof value !== "string") return "";
+  return value.trim();
+}
+function normalizeNoteName(name) {
+  if (typeof name !== "string") return UNTITLED_NOTE_NAME;
+  const trimmed = name.trim();
+  return trimmed || UNTITLED_NOTE_NAME;
+}
 function createMDLinkFromNoteHandle(noteHandle) {
   if (!noteHandle || !noteHandle.uuid) {
     throw new Error(`createMDLinkFromNoteHandle: invalid noteHandle received: ${JSON.stringify(noteHandle)}`);
   }
-  const name = noteHandle.name || "Untitled Note";
-  return `[${name}](https://www.amplenote.com/notes/${noteHandle.uuid})`;
+  const name = normalizeNoteName(noteHandle.name);
+  return `[${escapeLinkLabel(name)}](${AMPLENOTE_NOTES_URL_PREFIX}${encodeURIComponent(String(noteHandle.uuid))})`;
 }
-function generateFilename() {
-  const now = /* @__PURE__ */ new Date();
-  const YYMMDD = now.toISOString().slice(2, 10).replace(/-/g, "");
-  const HHMMSS = now.toTimeString().slice(0, 8).replace(/:/g, "");
+function generateFilename(now = /* @__PURE__ */ new Date()) {
+  const date = now instanceof Date && !Number.isNaN(now.getTime()) ? now : /* @__PURE__ */ new Date();
+  const pad = (value) => String(value).padStart(2, "0");
+  const YYMMDD = `${pad(date.getFullYear() % 100)}${pad(date.getMonth() + 1)}${pad(date.getDate())}`;
+  const HHMMSS = `${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`;
   return `Metadata_1.0_Report_${YYMMDD}_${HHMMSS}`;
 }
 function parseTagsArray(tagNames) {
-  if (!tagNames) return [];
-  return tagNames.split(",").map((tag) => tag.trim()).filter(Boolean);
+  if (tagNames === null || tagNames === void 0) return [];
+  const rawItems = Array.isArray(tagNames) ? tagNames : [tagNames];
+  const tags = [];
+  for (const rawItem of rawItems) {
+    if (typeof rawItem !== "string") continue;
+    for (const part of rawItem.split(",")) {
+      const trimmed = part.trim();
+      if (!trimmed) continue;
+      const negated = trimmed.startsWith("^");
+      const body = (negated ? trimmed.slice(1) : trimmed).replace(/^#+/, "");
+      if (!body) continue;
+      const normalized = negated ? `^${body}` : body;
+      if (!tags.includes(normalized)) tags.push(normalized);
+      if (tags.length >= TAG_INPUT_LIMIT) return tags;
+    }
+  }
+  return tags;
+}
+function splitIntoChunks(content, maxLength = MAX_NOTE_CONTENT_LENGTH) {
+  const text = String(content ?? "");
+  const limit = Number.isFinite(maxLength) && maxLength > 0 ? maxLength : MAX_NOTE_CONTENT_LENGTH;
+  if (text.length <= limit) return [text];
+  const chunks = [];
+  let current = "";
+  for (const line of text.split("\n")) {
+    if (line.length > limit) {
+      if (current) {
+        chunks.push(current);
+        current = "";
+      }
+      let rest = line;
+      while (rest.length > limit) {
+        chunks.push(rest.slice(0, limit));
+        rest = rest.slice(limit);
+      }
+      current = rest;
+      continue;
+    }
+    if (current && current.length + 1 + line.length > limit) {
+      chunks.push(current);
+      current = line;
+    } else {
+      current = current ? `${current}
+${line}` : line;
+    }
+  }
+  if (current || chunks.length === 0) chunks.push(current);
+  return chunks;
 }
 
 // anp-02-metadata/lib/filters.js
 var HAS_MEANINGFUL_CONTENT = /[^\s\\]/m;
-var HIDDEN_TASKS_MARKER = "# Hidden tasks";
-var COMPLETED_TASKS_MARKER = '# Completed tasks<!-- {"omit":true} -->';
+var HIDDEN_TASKS_RE = /^\s*#{1,6}\s+Hidden tasks\b/m;
+var COMPLETED_TASKS_RE = /^\s*#{1,6}\s+Completed tasks\b[^\n]*$/m;
+var PUBLIC_URL_CONCURRENCY = 10;
+var CONTENT_CONCURRENCY = 8;
+function compareNatural(a, b) {
+  return String(a ?? "").localeCompare(String(b ?? ""), void 0, { numeric: true, sensitivity: "base" });
+}
+function normalizeTags(tags) {
+  if (!Array.isArray(tags)) return [];
+  return tags.filter((tag) => typeof tag === "string" && tag.length > 0);
+}
+function orderTags(tags, sortTags) {
+  const ordered = [...tags];
+  if (sortTags) ordered.sort(compareNatural);
+  return ordered;
+}
+function sortNotesInPlace(notes, sortOption, sortTagOption, defaultNameAsc = false) {
+  const nameDir = sortOption === "asc" ? "asc" : sortOption === "desc" ? "desc" : defaultNameAsc ? "asc" : "";
+  const tagDir = sortTagOption === "asc" ? "asc" : sortTagOption === "desc" ? "desc" : "";
+  if (!nameDir && !tagDir) return;
+  const direction = (dir) => dir === "desc" ? -1 : 1;
+  const tagSortKey = (note) => [...note.tags || []].sort(compareNatural).join(", ");
+  notes.sort((a, b) => {
+    if (tagDir) {
+      const cmp = compareNatural(tagSortKey(a), tagSortKey(b));
+      if (cmp !== 0) return direction(tagDir) * cmp;
+    }
+    if (nameDir) {
+      const cmp = compareNatural(a.name || "", b.name || "");
+      if (cmp !== 0) return direction(nameDir) * cmp;
+    }
+    return 0;
+  });
+}
+async function mapWithConcurrency(items, limit, worker) {
+  const results = new Array(items.length);
+  for (let i = 0; i < items.length; i += limit) {
+    const batch = items.slice(i, i + limit);
+    const batchResults = await Promise.all(batch.map((item, offset) => worker(item, i + offset)));
+    batchResults.forEach((result, offset) => {
+      results[i + offset] = result;
+    });
+  }
+  return results;
+}
 async function getNotes(app, inputs) {
-  const { insertFormat } = inputs;
-  if (["both_table", "names_only", "tags_only", "published_only", "raw_data", "empty_names_only", "empty_tags_only"].includes(insertFormat)) {
+  const { insertFormat } = inputs || {};
+  if (METHOD1_FORMATS.has(insertFormat)) {
     return processMethod1(app, inputs);
   }
-  if (insertFormat === "empty_content_only") {
+  if (METHOD2_FORMATS.has(insertFormat)) {
     return processMethod2(app, inputs);
   }
-  return processMethod3(app, inputs);
+  if (GROUP_VALUES.has(insertFormat)) {
+    return processMethod3(app, inputs);
+  }
+  throw new Error(`Unsupported insertFormat: "${insertFormat}"`);
 }
 async function fetchDeduplicatedNotes(app, group, tagNames, nameFilter) {
   const tagsArray = parseTagsArray(tagNames);
-  const notes = tagsArray.length > 0 ? (await Promise.all(tagsArray.map((tag) => app.filterNotes({ tag, group, query: nameFilter })))).flat() : await app.filterNotes({ group, query: nameFilter });
-  const notesByUUID = new Map(notes.map((note) => [note.uuid, note]));
-  return Array.from(notesByUUID.values());
+  const params = { group };
+  if (tagsArray.length > 0) {
+    params.tag = tagsArray.join(",");
+  }
+  const rawNotes = await app.filterNotes(params);
+  const notes = [];
+  const seenUuids = /* @__PURE__ */ new Set();
+  if (Array.isArray(rawNotes)) {
+    for (const note of rawNotes) {
+      if (!note || typeof note !== "object") continue;
+      if (note.uuid) {
+        if (seenUuids.has(note.uuid)) continue;
+        seenUuids.add(note.uuid);
+      }
+      notes.push(note);
+    }
+  }
+  const needle = normalizeNameFilter(nameFilter).toLowerCase();
+  if (!needle) return notes;
+  return notes.filter((note) => typeof note.name === "string" && note.name.toLowerCase().includes(needle));
 }
-var PUBLIC_URL_CONCURRENCY = 10;
+function withTimestamps(note, entry) {
+  if (note.created != null && note.created !== "") entry.created = note.created;
+  const modified = note.updated ?? note.changed;
+  if (modified != null && modified !== "") entry.updated = modified;
+  return entry;
+}
 async function processMethod1(app, inputs) {
   const { tagNames, nameFilter, sortOption, sortTagOption, sortTags, insertFormat } = inputs;
-  const notes = await fetchDeduplicatedNotes(app, "^vault", tagNames, nameFilter);
-  notes.forEach((note) => {
-    if (!note.name) note.name = "Untitled Note";
-    if (!note.tags) note.tags = [];
-  });
-  if (sortTagOption === "asc") {
-    notes.sort((a, b) => (a.tags || []).join(", ").localeCompare((b.tags || []).join(", "), void 0, { numeric: true, sensitivity: "base" }));
-  } else if (sortTagOption === "desc") {
-    notes.sort((a, b) => (b.tags || []).join(", ").localeCompare((a.tags || []).join(", "), void 0, { numeric: true, sensitivity: "base" }));
-  }
-  if (sortOption === "asc") {
-    notes.sort((a, b) => a.name.localeCompare(b.name, void 0, { numeric: true, sensitivity: "base" }));
-  } else if (sortOption === "desc") {
-    notes.sort((a, b) => b.name.localeCompare(a.name, void 0, { numeric: true, sensitivity: "base" }));
-  }
+  const fetchedNotes = await fetchDeduplicatedNotes(app, "^vault", tagNames, nameFilter);
+  const notes = fetchedNotes.map((note) => ({
+    ...note,
+    name: normalizeNoteName(note.name),
+    tags: normalizeTags(note.tags)
+  }));
+  sortNotesInPlace(notes, sortOption, sortTagOption, false);
   let results = /* @__PURE__ */ new Set();
   const seenTags = /* @__PURE__ */ new Set();
   const publicResults = [];
   if (insertFormat === "published_only") {
+    let failedCount = 0;
     for (let i = 0; i < notes.length; i += PUBLIC_URL_CONCURRENCY) {
       const batch = notes.slice(i, i + PUBLIC_URL_CONCURRENCY);
       const resolved = await Promise.all(batch.map(async (note) => {
+        if (Object.prototype.hasOwnProperty.call(note, "published") && note.published !== true) {
+          return null;
+        }
         try {
           const publicURL = await app.getNotePublicURL({ uuid: note.uuid });
-          return publicURL ? { uuid: note.uuid, name: note.name, tags: [], publicURL } : null;
+          return publicURL ? withTimestamps(note, { uuid: note.uuid, name: note.name, tags: [], publicURL }) : null;
         } catch (err) {
+          failedCount++;
           console.error(`[Metadata] getNotePublicURL failed for ${note.uuid}:`, err);
           return null;
         }
@@ -186,81 +371,93 @@ async function processMethod1(app, inputs) {
         if (entry) publicResults.push(entry);
       }
     }
-    return { results, publicResults };
+    return { results, publicResults, skippedCount: failedCount };
   }
   for (const note of notes) {
-    const tags = sortTags ? [...note.tags || []].sort((a, b) => a.localeCompare(b, void 0, { numeric: true, sensitivity: "base" })) : note.tags || [];
+    const tags = orderTags(note.tags, sortTags);
     if (insertFormat === "both_table") {
-      results.add({ uuid: note.uuid, name: note.name, tags });
+      results.add(withTimestamps(note, { uuid: note.uuid, name: note.name, tags }));
     } else if (insertFormat === "names_only") {
-      results.add({ uuid: note.uuid, name: note.name, tags: [] });
+      results.add(withTimestamps(note, { uuid: note.uuid, name: note.name, tags: [] }));
     } else if (insertFormat === "tags_only") {
       tags.forEach((tag) => {
         if (tag) seenTags.add(tag);
       });
     } else if (insertFormat === "raw_data") {
-      results.add({ uuid: note.uuid, name: note.name, tags });
+      results.add(withTimestamps(note, { uuid: note.uuid, name: note.name, tags }));
     } else if (insertFormat === "empty_names_only") {
-      if (note.name === "Untitled Note") {
-        results.add({ uuid: note.uuid, name: note.name, tags });
+      if (note.name === UNTITLED_NOTE_NAME) {
+        results.add(withTimestamps(note, { uuid: note.uuid, name: note.name, tags }));
       }
     } else if (insertFormat === "empty_tags_only") {
       if (!tags.length) {
-        results.add({ uuid: note.uuid, name: note.name, tags: [] });
+        results.add(withTimestamps(note, { uuid: note.uuid, name: note.name, tags: [] }));
       }
     }
   }
   if (insertFormat === "tags_only") {
-    const sortedTags = Array.from(seenTags).sort((a, b) => a.localeCompare(b, void 0, { numeric: true, sensitivity: "base" })).map((name) => ({ uuid: "", name, tags: [] }));
+    const sortedTags = Array.from(seenTags).sort(compareNatural).map((name) => ({ uuid: "", name, tags: [] }));
     results = new Set(sortedTags);
   }
-  return { results, publicResults };
+  return { results, publicResults, skippedCount: 0 };
 }
 async function processMethod2(app, inputs) {
-  const { tagNames, nameFilter } = inputs;
-  let notes = await fetchDeduplicatedNotes(app, "^vault", tagNames, nameFilter);
-  if (nameFilter) {
-    const lowerCaseFilter = nameFilter.toLowerCase();
-    notes = notes.filter((note) => note.name && note.name.toLowerCase().includes(lowerCaseFilter));
-  }
-  notes.sort((a, b) => (a.name || "").localeCompare(b.name || "", void 0, { numeric: true, sensitivity: "base" }));
-  const emptyNotes = /* @__PURE__ */ new Set();
-  for (const noteHandle of notes) {
+  const { tagNames, nameFilter, sortOption, sortTagOption, sortTags } = inputs;
+  const fetchedNotes = await fetchDeduplicatedNotes(app, "^vault", tagNames, nameFilter);
+  const notes = fetchedNotes.map((note) => ({
+    ...note,
+    name: normalizeNoteName(note.name),
+    tags: normalizeTags(note.tags)
+  }));
+  sortNotesInPlace(notes, sortOption, sortTagOption, true);
+  let skippedCount = 0;
+  const entries = await mapWithConcurrency(notes, CONTENT_CONCURRENCY, async (noteHandle) => {
     try {
-      let noteContent = await app.getNoteContent(noteHandle);
-      if (noteContent.includes(HIDDEN_TASKS_MARKER)) continue;
-      const cutoff = noteContent.indexOf(COMPLETED_TASKS_MARKER);
-      if (cutoff !== -1) {
-        noteContent = noteContent.slice(0, cutoff);
+      const noteContent = await app.getNoteContent(noteHandle);
+      if (typeof noteContent !== "string") {
+        skippedCount++;
+        console.error(`[Metadata] getNoteContent returned non-string for ${noteHandle.uuid}`);
+        return null;
       }
-      const isEmpty = noteContent.trim() === "" || !HAS_MEANINGFUL_CONTENT.test(noteContent);
-      if (isEmpty) {
-        emptyNotes.add({ uuid: noteHandle.uuid, name: noteHandle.name || "Untitled Note", tags: noteHandle.tags || [] });
-      }
+      if (HIDDEN_TASKS_RE.test(noteContent)) return null;
+      const completedMatch = noteContent.match(COMPLETED_TASKS_RE);
+      const scopedContent = completedMatch && typeof completedMatch.index === "number" ? noteContent.slice(0, completedMatch.index) : noteContent;
+      const isEmpty = scopedContent.trim() === "" || !HAS_MEANINGFUL_CONTENT.test(scopedContent);
+      if (!isEmpty) return null;
+      return withTimestamps(noteHandle, {
+        uuid: noteHandle.uuid,
+        name: noteHandle.name,
+        tags: orderTags(noteHandle.tags, sortTags)
+      });
     } catch (err) {
-      if (err instanceof TypeError) continue;
+      skippedCount++;
       console.error(`[Metadata] getNoteContent failed for ${noteHandle.uuid}:`, err);
+      return null;
     }
-  }
-  return { results: emptyNotes, publicResults: [] };
+  });
+  return {
+    results: new Set(entries.filter(Boolean)),
+    publicResults: [],
+    skippedCount
+  };
 }
 async function processMethod3(app, inputs) {
-  const { tagNames, nameFilter, insertFormat } = inputs;
-  const notesGroup = insertFormat;
-  let notes = await fetchDeduplicatedNotes(app, notesGroup, tagNames, nameFilter);
-  if (nameFilter) {
-    const lowerCaseFilter = nameFilter.toLowerCase();
-    notes = notes.filter((note) => note.name && note.name.toLowerCase().includes(lowerCaseFilter));
-  }
-  notes.sort((a, b) => (a.name || "").localeCompare(b.name || "", void 0, { numeric: true, sensitivity: "base" }));
+  const { tagNames, nameFilter, sortOption, sortTagOption, sortTags, insertFormat } = inputs;
+  const fetchedNotes = await fetchDeduplicatedNotes(app, insertFormat, tagNames, nameFilter);
+  const notes = fetchedNotes.map((note) => ({
+    ...note,
+    name: normalizeNoteName(note.name),
+    tags: normalizeTags(note.tags)
+  }));
+  sortNotesInPlace(notes, sortOption, sortTagOption, true);
   const groupResults = new Set(
-    notes.map((noteHandle) => ({
+    notes.map((noteHandle) => withTimestamps(noteHandle, {
       uuid: noteHandle.uuid,
-      name: noteHandle.name || "Untitled Note",
-      tags: noteHandle.tags || []
+      name: noteHandle.name,
+      tags: orderTags(noteHandle.tags, sortTags)
     }))
   );
-  return { results: groupResults, publicResults: [] };
+  return { results: groupResults, publicResults: [], skippedCount: 0 };
 }
 
 // anp-02-metadata/lib/formatter.js
@@ -268,30 +465,32 @@ function csvCell(value) {
   return `"${String(value ?? "").replace(/"/g, '""')}"`;
 }
 function extractMarkdownLink(text) {
-  const mdMatch = text.match(/^\[(.*?)\]\((https?:\/\/[^\s)]+)\)$/);
+  const mdMatch = text.match(/^\[(.*)\]\((https?:\/\/[^\s)]+)\)$/);
   if (!mdMatch) return null;
   const uuidMatch = mdMatch[2].match(/\/notes\/([a-zA-Z0-9-]+)/);
   return { name: mdMatch[1], uuid: uuidMatch ? uuidMatch[1] : "" };
 }
+function isObjectItem(item) {
+  return typeof item === "object" && item !== null;
+}
 function generateOutput(results, publicResults, insertFormat) {
   const resultsArr = Array.from(results);
   const parseItem = (item) => {
-    if (typeof item === "object" && item !== null) {
+    if (isObjectItem(item)) {
       return {
-        name: item.name || "Untitled Note",
-        uuid: item.uuid || "",
-        tags: Array.isArray(item.tags) ? item.tags : [],
-        publicURL: item.publicURL || ""
+        name: normalizeNoteName(item.name),
+        uuid: item.uuid ? String(item.uuid) : "",
+        tags: Array.isArray(item.tags) ? item.tags.filter((tag) => typeof tag === "string" && tag.length > 0) : [],
+        publicURL: item.publicURL ? String(item.publicURL) : ""
       };
     }
     const cleanRow = String(item).trim();
     const parts = cleanRow.split("|");
     if (parts.length >= 3) {
       const cellName = parts[1] ? parts[1].trim() : "";
-      const cellTags = parts[2] ? parts[2].trim().split(", ").map((t) => t.trim()).filter(Boolean) : [];
-      const publicURL = parts[2] ? parts[2].trim() : "";
+      const cellTags = parts[2] ? parts[2].trim().split(",").map((tag) => tag.trim()).filter(Boolean) : [];
       const md2 = extractMarkdownLink(cellName);
-      return md2 ? { name: md2.name, uuid: md2.uuid, tags: cellTags, publicURL } : { name: cellName, uuid: "", tags: cellTags, publicURL };
+      return md2 ? { name: md2.name, uuid: md2.uuid, tags: cellTags, publicURL: "" } : { name: cellName, uuid: "", tags: cellTags, publicURL: "" };
     }
     const displayRow = cleanRow.startsWith("- ") ? cleanRow.slice(2).trim() : cleanRow;
     const md = extractMarkdownLink(displayRow);
@@ -300,14 +499,13 @@ function generateOutput(results, publicResults, insertFormat) {
   if (insertFormat === "both_table" || insertFormat === "empty_names_only" || insertFormat === "empty_tags_only") {
     const rows2 = resultsArr.map((item) => {
       const parsed = parseItem(item);
-      const link = parsed.uuid ? `[${parsed.name}](https://www.amplenote.com/notes/${parsed.uuid})` : typeof item === "string" && item.includes("[") ? item.split("|")[1].trim() : parsed.name;
-      return `| ${link} | ${parsed.tags.join(", ")} |`;
+      const nameCell = parsed.uuid ? formatNoteLink(parsed.name, parsed.uuid) : isObjectItem(item) ? escapeLinkLabel(parsed.name) : parsed.name;
+      return `| ${escapeTableCell(nameCell)} | ${escapeTableCell(parsed.tags.join(", "))} |`;
     });
     const resultText2 = "| Note Name | Tags |\n|---|---|\n" + rows2.join("\n");
     const resultCSV2 = "Note Name,Tags\n" + resultsArr.map((item) => {
       const parsed = parseItem(item);
-      const nameField = typeof item === "string" && item.includes("[") ? item.split("|")[1].trim() : parsed.name;
-      return `${csvCell(nameField)},${csvCell(parsed.tags.join(", "))}`;
+      return `${csvCell(parsed.name)},${csvCell(parsed.tags.join(", "))}`;
     }).join("\n");
     return { resultText: resultText2, resultCSV: resultCSV2 };
   }
@@ -315,9 +513,9 @@ function generateOutput(results, publicResults, insertFormat) {
     const rows2 = publicResults.map((item) => {
       if (typeof item === "string") return item;
       const parsed = parseItem(item);
-      const link = parsed.uuid ? `[${parsed.name}](https://www.amplenote.com/notes/${parsed.uuid})` : parsed.name;
-      const publicLink = parsed.publicURL ? `[${parsed.publicURL}](${parsed.publicURL})` : "";
-      return `| ${link} | ${publicLink} |`;
+      const link = parsed.uuid ? formatNoteLink(parsed.name, parsed.uuid) : escapeLinkLabel(parsed.name);
+      const publicLink = parsed.publicURL ? `[${formatMarkdownUrl(parsed.publicURL)}](${formatMarkdownUrl(parsed.publicURL)})` : "";
+      return `| ${escapeTableCell(link)} | ${escapeTableCell(publicLink)} |`;
     });
     const resultText2 = "| Notes | Public URL |\n|---|---|\n" + rows2.join("\n");
     const resultCSV2 = "Notes,Public URL\n" + publicResults.map((item) => {
@@ -337,16 +535,17 @@ function generateOutput(results, publicResults, insertFormat) {
     const rows2 = resultsArr.map((item) => {
       const parsed = parseItem(item);
       if (parsed.uuid) {
-        return `[${parsed.name}](https://www.amplenote.com/notes/${parsed.uuid})`;
+        return formatNoteLink(parsed.name, parsed.uuid);
       }
-      return typeof item === "string" ? item : parsed.name;
+      if (typeof item === "string") return item;
+      return sanitizeInlineText(parsed.name);
     });
     const resultText2 = rows2.join("\n");
     const resultCSV2 = rows2.map(csvCell).join("\n");
     return { resultText: resultText2, resultCSV: resultCSV2 };
   }
   if (insertFormat === "tags_only") {
-    const rows2 = resultsArr.map((item) => parseItem(item).name);
+    const rows2 = resultsArr.map((item) => sanitizeInlineText(parseItem(item).name));
     const resultText2 = rows2.join("\n");
     const resultCSV2 = rows2.map(csvCell).join("\n");
     return { resultText: resultText2, resultCSV: resultCSV2 };
@@ -354,9 +553,12 @@ function generateOutput(results, publicResults, insertFormat) {
   const rows = resultsArr.map((item) => {
     const parsed = parseItem(item);
     if (insertFormat === "raw_data") {
-      return `${parsed.name} | ${parsed.uuid} | ${parsed.tags.join(", ")}`;
+      return `${escapeDelimitedField(parsed.name)} | ${escapeDelimitedField(parsed.uuid)} | ${escapeDelimitedField(parsed.tags.join(", "))}`;
     }
-    return parsed.uuid ? `- [${parsed.name}](https://www.amplenote.com/notes/${parsed.uuid})` : `- ${parsed.name}`;
+    if (parsed.uuid) {
+      return `- ${formatNoteLink(parsed.name, parsed.uuid)}`;
+    }
+    return `- ${isObjectItem(item) ? escapeLinkLabel(parsed.name) : parsed.name}`;
   });
   const resultText = rows.join("\n");
   const resultCSV = resultsArr.map((item) => {
@@ -364,21 +566,31 @@ function generateOutput(results, publicResults, insertFormat) {
     if (insertFormat === "raw_data") {
       return `${csvCell(parsed.name)},${csvCell(parsed.uuid)},${csvCell(parsed.tags.join(", "))}`;
     }
-    return csvCell(parsed.uuid ? `[${parsed.name}](https://www.amplenote.com/notes/${parsed.uuid})` : parsed.name);
+    if (parsed.uuid) {
+      return csvCell(formatNoteLink(parsed.name, parsed.uuid));
+    }
+    return csvCell(parsed.name);
   }).join("\n");
   return { resultText, resultCSV };
 }
 function appendSummary(resultText, resultCSV, summaryObject) {
-  const inputSummary = `### Report Details: <!-- {"collapsed":true} -->
-- Number of notes: ${summaryObject.lineCount ?? "None"}
-- Tags to filter: ${summaryObject.tagNames || "None"}
-- Note name filter: ${summaryObject.nameFilter || "None"}
-- Sort by name: ${summaryObject.sortOption || "None"}
-- Sort tags by name: ${summaryObject.sortTagOption || "None"}
-- Sort tags alphabetically within a Note: ${summaryObject.sortTags ? "Yes" : "No"}
-- Insert option: ${summaryObject.insertOption}
-- Format to insert: ${summaryObject.insertFormat}
-- Filename: ${summaryObject.filename}
+  const countLabel = summaryObject.insertFormat === "tags_only" ? "Number of tags" : "Number of notes";
+  const summaryLines = [
+    `### Report Details: <!-- {"collapsed":true} -->`,
+    `- ${countLabel}: ${summaryObject.lineCount ?? "None"}`,
+    `- Tags to filter: ${summaryObject.tagNames || "None"}`,
+    `- Note name filter: ${summaryObject.nameFilter || "None"}`,
+    `- Sort by name: ${summaryObject.sortOption || "None"}`,
+    `- Sort tags by name: ${summaryObject.sortTagOption || "None"}`,
+    `- Sort tags alphabetically within a Note: ${summaryObject.sortTags ? "Yes" : "No"}`,
+    `- Insert option: ${summaryObject.insertOption}`,
+    `- Format to insert: ${summaryObject.insertFormat}`,
+    `- Filename: ${summaryObject.filename}`
+  ];
+  if (summaryObject.skippedCount > 0) {
+    summaryLines.push(`- Unreadable/skipped notes: ${summaryObject.skippedCount}`);
+  }
+  const inputSummary = `${summaryLines.join("\n")}
 `;
   const finalText = resultText + `
 
@@ -386,52 +598,64 @@ ${inputSummary}`;
   const csvSummaryLine = inputSummary.replace(' <!-- {"collapsed":true} -->', "").trim().split("\n").join(" | ");
   const finalCSV = resultCSV + `
 
-"${csvSummaryLine}"`;
+${csvCell(csvSummaryLine)}`;
   return { finalText, finalCSV };
 }
 
 // anp-02-metadata/lib/actions.js
+function applySentenceFormat(resultText) {
+  const lines = resultText.split("\n");
+  let inSummary = false;
+  const sentenceLines = lines.map((line) => {
+    if (line.startsWith("### Report Details:")) {
+      inSummary = true;
+      return line;
+    }
+    if (inSummary) return line;
+    if (!line.trim()) return line;
+    if (/^\|[\s|:-]+\|$/.test(line.trim())) return line;
+    if (line === "| Note Name | Tags |" || line === "| Notes | Public URL |") return line;
+    if (line.startsWith("| ")) {
+      return line.replace(/\s*\|\s*$/, " / |");
+    }
+    return `${line} /`;
+  });
+  return sentenceLines.join("\n");
+}
 async function handleAction(app, resultText, resultCSV, insertOption, filename, outputMode = "bullet") {
   try {
-    let contentToInsert = resultText;
-    if (outputMode === "sentence" && insertOption === "current_note") {
-      const lines = resultText.split("\n");
-      let inSummary = false;
-      const sentenceLines = lines.map((line) => {
-        if (line.startsWith("### Report Details:")) {
-          inSummary = true;
-          return line;
-        }
-        if (inSummary) return line;
-        if (/^\|[\s|:-]+\|$/.test(line.trim())) return line;
-        if (line === "| Note Name | Tags |" || line === "| Notes | Public URL |") return line;
-        if (line.startsWith("- ") || line.startsWith("| ")) {
-          return `${line} /`;
-        }
-        return line;
-      });
-      contentToInsert = sentenceLines.join("\n");
+    if (!VALID_INSERT_OPTIONS.has(insertOption)) {
+      throw new Error(`Unsupported insertOption: "${insertOption}"`);
     }
+    const textForOutput = outputMode === "sentence" ? applySentenceFormat(resultText) : resultText;
     if (insertOption === "current_note") {
       if (!app.context || typeof app.context.replaceSelection !== "function") {
         throw new Error("Cannot insert into current note: app.context.replaceSelection is unavailable.");
       }
-      await app.context.replaceSelection(contentToInsert);
+      const replaced = await app.context.replaceSelection(textForOutput);
+      if (replaced === false) {
+        throw new Error("Could not insert into the current note: the selection may have changed or the markdown was rejected.");
+      }
     } else if (insertOption === "new_note") {
-      const created = await app.createNote(`${filename}`, ["-reports/-metadata-reports"]);
+      const chunks = splitIntoChunks(textForOutput);
+      const created = await app.createNote(`${filename}`, [REPORT_TAG]);
       const noteUUID = typeof created === "string" ? created : created ? created.uuid : null;
       if (!noteUUID) {
         throw new Error("Failed to create a new note. The returned note UUID was empty.");
       }
-      await app.insertNoteContent({ uuid: noteUUID }, contentToInsert);
+      for (let i = 0; i < chunks.length; i++) {
+        if (i === 0) {
+          await app.insertNoteContent({ uuid: noteUUID }, chunks[i]);
+        } else {
+          await app.insertNoteContent({ uuid: noteUUID }, chunks[i], { atEnd: true });
+        }
+      }
     } else if (insertOption === "download_md") {
-      downloadFile(contentToInsert, `${filename}.md`, "text/markdown;charset=utf-8");
+      downloadFile(textForOutput, `${filename}.md`, "text/markdown;charset=utf-8");
     } else if (insertOption === "download_csv") {
       downloadFile(resultCSV, `${filename}.csv`, "text/csv;charset=utf-8");
     } else if (insertOption === "download_txt") {
-      downloadFile(contentToInsert, `${filename}.txt`, "text/plain;charset=utf-8");
-    } else {
-      throw new Error(`Unsupported insertOption: "${insertOption}"`);
+      downloadFile(textForOutput, `${filename}.txt`, "text/plain;charset=utf-8");
     }
   } catch (err) {
     console.error("[Metadata] handleAction failed:", err);
@@ -440,21 +664,24 @@ async function handleAction(app, resultText, resultCSV, insertOption, filename, 
 }
 function downloadFile(content, filename, type) {
   const blob = new Blob([content], { type });
+  const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
-  link.href = URL.createObjectURL(blob);
+  link.href = url;
   link.download = filename;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
-  URL.revokeObjectURL(link.href);
+  setTimeout(() => {
+    if (typeof URL.revokeObjectURL === "function") URL.revokeObjectURL(url);
+  }, 1e3);
 }
 
 // anp-02-metadata/lib/main.js
-var FILTER_REQUIRED_FORMATS = /* @__PURE__ */ new Set(["both_table", "names_only", "tags_only", "raw_data"]);
 async function runMetadataPlugin(app) {
   try {
     const settings = app.settings || {};
-    let outputMode = settings["Output Mode"];
+    const storedMode = settings["Output Mode"];
+    let outputMode = OUTPUT_MODES.has(storedMode) ? storedMode : null;
     if (!outputMode) {
       const prefResult = await app.prompt("Welcome to Metadata Plugin! Choose your default preferences:", {
         inputs: [
@@ -468,8 +695,9 @@ async function runMetadataPlugin(app) {
           }
         ]
       });
-      if (prefResult && prefResult[0]) {
-        outputMode = prefResult[0];
+      const choice = resolvePromptScalar(prefResult);
+      if (OUTPUT_MODES.has(choice)) {
+        outputMode = choice;
         if (typeof app.setSetting === "function") {
           await app.setSetting("Output Mode", outputMode);
         }
@@ -481,43 +709,63 @@ async function runMetadataPlugin(app) {
       inputs: FILTER_OPTIONS
     });
     if (!result) {
-      app.alert("Operation has been cancelled. Tata! Bye Bye! Cya!");
+      await app.alert("Operation has been cancelled. Tata! Bye Bye! Cya!");
       return;
     }
     const [tagNames, nameFilter, sortOption, sortTagOption, sortTags, insertOption, insertFormat] = result;
     if (!insertOption || !insertFormat) {
-      app.alert("Note: Both insertOption and insertFormat (Mandatory Fields) must be selected");
+      await app.alert("Note: Both insertOption and insertFormat (Mandatory Fields) must be selected");
       return;
     }
-    const hasFilter = tagNames || nameFilter || sortOption || sortTagOption || sortTags;
+    if (!VALID_INSERT_OPTIONS.has(insertOption) || !VALID_REPORT_FORMATS.has(insertFormat)) {
+      await app.alert("Note: The selected insert option or report type is invalid.");
+      return;
+    }
+    const tagList = parseTagsArray(tagNames);
+    const normalizedTagNames = tagList.join(", ");
+    const normalizedNameFilter = normalizeNameFilter(nameFilter);
+    const normalizedSortOption = VALID_SORT_VALUES.has(sortOption) ? sortOption : "";
+    const normalizedSortTagOption = VALID_SORT_VALUES.has(sortTagOption) ? sortTagOption : "";
+    const normalizedSortTags = Boolean(sortTags);
+    const hasFilter = tagList.length > 0 || normalizedNameFilter || normalizedSortOption || normalizedSortTagOption || normalizedSortTags;
     if (FILTER_REQUIRED_FORMATS.has(insertFormat) && !hasFilter) {
-      app.alert("Note: At least one of the Optional Items (tagNames, nameFilter, sortOption, sortTagOption, or sortTags) must be selected");
+      await app.alert("Note: At least one of the Optional Items (tagNames, nameFilter, sortOption, sortTagOption, or sortTags) must be selected");
       return;
     }
-    app.alert("Working on it... This may take a few minutes for large notebooks. The app might seem unresponsive but we're working on it.");
-    const inputs = { tagNames, nameFilter, sortOption, sortTagOption, sortTags, insertOption, insertFormat, outputMode };
-    const { results, publicResults } = await getNotes(app, inputs);
+    await app.alert("Working on it... This may take a few minutes for large notebooks. The app might seem unresponsive but we're working on it.");
+    const inputs = {
+      tagNames: normalizedTagNames,
+      nameFilter: normalizedNameFilter,
+      sortOption: normalizedSortOption,
+      sortTagOption: normalizedSortTagOption,
+      sortTags: normalizedSortTags,
+      insertOption,
+      insertFormat,
+      outputMode
+    };
+    const { results, publicResults, skippedCount } = await getNotes(app, inputs);
     const { resultText, resultCSV } = generateOutput(results, publicResults, insertFormat);
     const filename = generateFilename();
     const lineCount = insertFormat === "published_only" ? publicResults.length : results.size;
     const summaryObject = {
       lineCount,
-      tagNames,
-      nameFilter,
-      sortOption,
-      sortTagOption,
-      sortTags,
+      tagNames: normalizedTagNames,
+      nameFilter: normalizedNameFilter,
+      sortOption: normalizedSortOption,
+      sortTagOption: normalizedSortTagOption,
+      sortTags: normalizedSortTags,
       insertOption,
       insertFormat,
       filename,
-      outputMode
+      outputMode,
+      skippedCount
     };
     const { finalText, finalCSV } = appendSummary(resultText, resultCSV, summaryObject);
     await handleAction(app, finalText, finalCSV, insertOption, filename, outputMode);
-    app.alert("Results Generated and Pasted/Downloaded Successfully!");
+    await app.alert("Results Generated and Pasted/Downloaded Successfully!");
   } catch (error) {
     console.error("[Metadata] runMetadataPlugin failed:", error);
-    app.alert(String(error));
+    await app.alert(normalizeError(error));
   }
 }
 
@@ -788,8 +1036,14 @@ var EMBED_STYLES = `
     border-color: var(--accent);
     background: var(--accent-soft);
   }
+  .btn:disabled, .icon-btn:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
   .btn:focus-visible, .icon-btn:focus-visible, .pill-icon-btn:focus-visible,
-  .filter-chip:focus-visible, .mini-btn:focus-visible, .op-btn:focus-visible {
+  .filter-chip:focus-visible, .mini-btn:focus-visible, .op-btn:focus-visible,
+  .pill-title:focus-visible, .side-head:focus-visible, .tree-row:focus-visible,
+  .tree-row .caret:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
@@ -965,15 +1219,20 @@ var EMBED_STYLES = `
     align-items: center;
     justify-content: space-between;
     gap: 8px;
+    width: 100%;
     height: 36px;
     padding: 0 12px;
     background: var(--bg-secondary);
+    color: inherit;
+    border: 0;
+    border-bottom: 1px solid transparent;
+    font: inherit;
+    text-align: left;
     cursor: pointer;
     user-select: none;
     position: sticky;
     top: 0;
     z-index: 2;
-    border-bottom: 1px solid transparent;
   }
   .side-section:not(.is-collapsed) .side-head {
     border-bottom-color: var(--border);
@@ -1098,15 +1357,17 @@ var EMBED_STYLES = `
   }
 
   .chip-wrap {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
   }
   .filter-chip {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 3px;
+    width: 100%;
+    min-width: 0;
     height: var(--chip-h);
     padding: 0 8px;
     border-radius: 6px;
@@ -1119,6 +1380,8 @@ var EMBED_STYLES = `
     font-family: inherit;
     cursor: pointer;
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
     transition: border-color 0.12s ease, background-color 0.12s ease;
   }
   .filter-chip:hover {
@@ -1203,6 +1466,7 @@ var EMBED_STYLES = `
     font-size: 12px;
   }
   .tree-row:hover { background: var(--bg-elevated); }
+  .tree-row:focus-visible { outline-offset: -2px; }
   .tree-row.selected {
     background: var(--accent);
     color: var(--accent-contrast);
@@ -1433,6 +1697,12 @@ var EMBED_STYLES = `
     font-weight: 500;
     letter-spacing: -0.005em;
     cursor: pointer;
+    background: transparent;
+    border: none;
+    padding: 0;
+    color: inherit;
+    font-family: inherit;
+    text-align: left;
   }
   .pill-actions {
     display: inline-flex;
@@ -1708,6 +1978,10 @@ var EMBED_TEMPLATE = `
       <option value="tags_asc">Tags (A \u2192 Z)</option>
       <option value="tags_desc">Tags (Z \u2192 A)</option>
       <option value="tagcount_desc">Most Tagged</option>
+      <option value="created_desc">Created (Newest \u2192 Oldest)</option>
+      <option value="created_asc">Created (Oldest \u2192 Newest)</option>
+      <option value="updated_desc">Modified (Newest \u2192 Oldest)</option>
+      <option value="updated_asc">Modified (Oldest \u2192 Newest)</option>
     </select>
   </div>
 
@@ -1727,10 +2001,6 @@ var EMBED_TEMPLATE = `
         <svg viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
       </button>
       <div id="saveMenu" class="dropdown-menu" role="menu">
-        <div class="menu-label">Save to Current Note</div>
-        <button class="menu-item" data-save-format="table" data-save-target="current" role="menuitem"><span>Save as Table</span><span class="ext">MD</span></button>
-        <button class="menu-item" data-save-format="list" data-save-target="current" role="menuitem"><span>Save as List</span><span class="ext">MD</span></button>
-        <div class="menu-sep"></div>
         <div class="menu-label">Save to New Report Note</div>
         <button class="menu-item" data-save-format="table" data-save-target="new" role="menuitem"><span>New Note (Table)</span><span class="ext">MD</span></button>
         <button class="menu-item" data-save-format="list" data-save-target="new" role="menuitem"><span>New Note (List)</span><span class="ext">MD</span></button>
@@ -1818,10 +2088,10 @@ var EMBED_TEMPLATE = `
   <aside id="sidebar" class="sidebar scroll-thin" aria-label="Filters Panel">
     <!-- Section 1: Notes Filter (Search bar only) -->
     <section id="notesFilterSection" class="side-section">
-      <div class="side-head" data-toggle-section="notesFilterSection">
+      <button type="button" class="side-head" data-toggle-section="notesFilterSection" aria-expanded="true">
         <span class="side-title"><span>\u25BE</span> Notes Filter</span>
         <span id="notesFilterBadge" class="side-badge">0 active</span>
-      </div>
+      </button>
       <div class="side-body">
         <div>
           <label class="field-label" for="keywordInput">Keyword &amp; Operators</label>
@@ -1844,10 +2114,10 @@ var EMBED_TEMPLATE = `
 
     <!-- Section 2: Group Filter (Quick Views + All Groups with OR / AND) -->
     <section id="groupFilterSection" class="side-section">
-      <div class="side-head" data-toggle-section="groupFilterSection">
+      <button type="button" class="side-head" data-toggle-section="groupFilterSection" aria-expanded="true">
         <span class="side-title"><span>\u25BE</span> Group Filter</span>
         <span id="groupFilterBadge" class="side-badge">All</span>
-      </div>
+      </button>
       <div class="side-body">
         <div class="side-row">
           <div class="btn-group" role="group" aria-label="Group filter mode">
@@ -1878,10 +2148,10 @@ var EMBED_TEMPLATE = `
 
     <!-- Section 3: Hierarchical Tag Tree Filter (from anp-08-gallery) -->
     <section id="tagFilterSection" class="side-section tag-section">
-      <div class="side-head" data-toggle-section="tagFilterSection">
+      <button type="button" class="side-head" data-toggle-section="tagFilterSection" aria-expanded="true">
         <span class="side-title"><span>\u25BE</span> Tag Tree</span>
         <span id="tagFilterBadge" class="side-badge">All</span>
-      </div>
+      </button>
       <div class="side-body" style="flex:1;min-height:0;padding-bottom:6px;">
         <div class="side-row">
           <div class="btn-group" role="group" aria-label="Tag filter mode">
@@ -1977,7 +2247,7 @@ var EMBED_SCRIPT_STATE = `    const THEMES = [
       ]},
       { label: "Low-Level", items: [
         { value: "saving", label: "Saving" },
-        { value: "stale", label: "Stale" },
+        { value: "stale", label: "Downloading" },
         { value: "indexing", label: "Indexing" }
       ]}
     ];
@@ -2003,9 +2273,15 @@ var EMBED_SCRIPT_STATE = `    const THEMES = [
       thisWeek: "This Week",
       taskLists: "Task Lists",
       saving: "Saving",
-      stale: "Stale",
+      stale: "Downloading (Stale)",
       indexing: "Indexing"
     };
+
+    const VALID_SORT_BY = new Set([
+      "name_asc", "name_desc", "tags_asc", "tags_desc", "tagcount_desc",
+      "created_desc", "created_asc", "updated_desc", "updated_asc"
+    ]);
+    const UNTAGGED_SENTINEL = "__metadata_untagged__";
 
     const CACHE_KEY_THEME = "metadata_plugin_theme_v2";
     const CACHE_KEY_LAST_REFRESH = "metadata_plugin_last_refreshed_v2";
@@ -2016,23 +2292,23 @@ var EMBED_SCRIPT_STATE = `    const THEMES = [
     const BASE_CACHE_KEY = "base_vault_v2";
     const ONDEMAND_CACHE_PREFIX = "ondemand_v2:";
     const VOLATILE_GROUPS = new Set(["saving", "stale", "indexing"]);
-    const CACHE_VERSION = 2;
+    const CACHE_VERSION = 4;
+    const ONDEMAND_CACHE_TTL_MS = 60 * 60 * 1000;
 
     const state = {
-      themeIdx: 4, // midnight
+      themeIdx: 4,
       sidebarOpen: window.innerWidth > 760,
       baseNotes: [],
       activeNotes: [],
       filteredNotes: [],
       lastRefreshedAt: null,
       activeRefreshedAt: null,
-      activeSource: "both_table", // "both_table" (cached) or on-demand format/group
-      quickView: "cached_all", // cached_all | untitled | untagged_local | empty_content_only | published_only
-      activeGroup: "",
+      activeSource: "both_table",
       selectedGroups: new Set(),
       excludedGroups: new Set(),
-      groupMode: "FREE", // FREE (single) | OR (union) | AND (intersection)
-      tagMode: "FREE", // FREE | OR | AND
+      excludedGroupUUIDs: new Set(),
+      groupMode: "FREE",
+      tagMode: "FREE",
       selectedTags: new Set(),
       excludedTags: new Set(),
       excludeSubtags: false,
@@ -2043,12 +2319,15 @@ var EMBED_SCRIPT_STATE = `    const THEMES = [
       keyword: "",
       exactMatch: false,
       sortBy: "name_asc",
-      ondemandCache: new Map(), // in-memory mirror of persisted on-demand views
-      isLoading: false
+      ondemandCache: new Map(),
+      isLoading: false,
+      requestSeq: 0,
+      excludedSeq: 0
     };
 
     let db = null;
-    let noticeTimer = null;
+    let progressResetTimer = null;
+    let noticeFocusTimer = null;
 `;
 
 // anp-02-metadata/lib/embed/scriptCache.js
@@ -2056,15 +2335,41 @@ var EMBED_SCRIPT_CACHE = `    // \u2500\u2500 IndexedDB Cache (Base Vault Only) 
     function openCacheDB() {
       return new Promise(resolve => {
         try {
-          const req = indexedDB.open(DB_NAME, DB_VERSION);
+          if (!window.indexedDB) {
+            console.warn("[Metadata] IndexedDB unavailable; caching disabled.");
+            resolve(null);
+            return;
+          }
+          const req = window.indexedDB.open(DB_NAME, DB_VERSION);
+          let settled = false;
+          const finish = value => {
+            if (settled) return;
+            settled = true;
+            resolve(value);
+          };
           req.onupgradeneeded = e => {
             const database = e.target.result;
             if (!database.objectStoreNames.contains(STORE_NAME)) {
               database.createObjectStore(STORE_NAME, { keyPath: "key" });
             }
           };
-          req.onsuccess = e => { db = e.target.result; resolve(db); };
-          req.onerror = () => resolve(null);
+          req.onsuccess = e => {
+            if (settled) return;
+            db = e.target.result;
+            if (db) {
+              db.onversionchange = () => {
+                try { db.close(); } catch (err) { console.warn("[Metadata] Failed to close cache DB:", err); }
+                db = null;
+              };
+              purgeStaleCacheEntries();
+            }
+            finish(db);
+          };
+          req.onerror = () => finish(null);
+          req.onblocked = () => {
+            console.warn("[Metadata] IndexedDB open blocked; caching disabled for this session.");
+            finish(null);
+          };
         } catch (err) {
           console.warn("[Metadata] IndexedDB open error:", err);
           resolve(null);
@@ -2072,11 +2377,60 @@ var EMBED_SCRIPT_CACHE = `    // \u2500\u2500 IndexedDB Cache (Base Vault Only) 
       });
     }
 
+    function purgeStaleCacheEntries() {
+      if (!db || !db.objectStoreNames.contains(STORE_NAME)) return;
+      try {
+        const tx = db.transaction(STORE_NAME, "readwrite");
+        const store = tx.objectStore(STORE_NAME);
+        const req = store.openCursor();
+        req.onsuccess = e => {
+          const cursor = e.target.result;
+          if (!cursor) return;
+          const value = cursor.value;
+          const key = cursor.key;
+          const knownKey = typeof key === "string" && (key === BASE_CACHE_KEY || key.startsWith(ONDEMAND_CACHE_PREFIX));
+          if (!value || value.version !== CACHE_VERSION || !knownKey) {
+            try { cursor.delete(); } catch (err) { console.warn("[Metadata] Cache cleanup delete error:", err); }
+          }
+          cursor.continue();
+        };
+        req.onerror = () => console.warn("[Metadata] Cache cleanup read error");
+        tx.onerror = () => console.warn("[Metadata] Cache cleanup transaction error");
+        tx.onabort = () => console.warn("[Metadata] Cache cleanup transaction aborted");
+      } catch (err) {
+        console.warn("[Metadata] Cache cleanup error:", err);
+      }
+    }
+
+    function clearOnDemandCachePersistence() {
+      if (!db || !db.objectStoreNames.contains(STORE_NAME)) return;
+      try {
+        const tx = db.transaction(STORE_NAME, "readwrite");
+        const store = tx.objectStore(STORE_NAME);
+        const req = store.getAllKeys();
+        req.onsuccess = () => {
+          const keys = Array.isArray(req.result) ? req.result : [];
+          keys.forEach(key => {
+            if (typeof key === "string" && key.startsWith(ONDEMAND_CACHE_PREFIX)) {
+              try { store.delete(key); } catch (err) { console.warn("[Metadata] On-demand cache delete error:", err); }
+            }
+          });
+        };
+        req.onerror = () => console.warn("[Metadata] On-demand cache key read error");
+        tx.onerror = () => console.warn("[Metadata] On-demand cache clear transaction error");
+        tx.onabort = () => console.warn("[Metadata] On-demand cache clear transaction aborted");
+      } catch (err) {
+        console.warn("[Metadata] On-demand cache clear error:", err);
+      }
+    }
+
     function readBaseCache() {
       return new Promise(resolve => {
         if (!db || !db.objectStoreNames.contains(STORE_NAME)) return resolve(null);
         try {
           const tx = db.transaction(STORE_NAME, "readonly");
+          tx.onerror = () => resolve(null);
+          tx.onabort = () => resolve(null);
           const req = tx.objectStore(STORE_NAME).get(BASE_CACHE_KEY);
           req.onsuccess = () => {
             const res = req.result;
@@ -2099,12 +2453,15 @@ var EMBED_SCRIPT_CACHE = `    // \u2500\u2500 IndexedDB Cache (Base Vault Only) 
       if (!db || !db.objectStoreNames.contains(STORE_NAME)) return;
       try {
         const tx = db.transaction(STORE_NAME, "readwrite");
-        tx.objectStore(STORE_NAME).put({
+        tx.onerror = () => console.warn("[Metadata] Base cache write transaction error");
+        tx.onabort = () => console.warn("[Metadata] Base cache write transaction aborted");
+        const req = tx.objectStore(STORE_NAME).put({
           key: BASE_CACHE_KEY,
           notes,
           timestamp,
           version: CACHE_VERSION
         });
+        req.onerror = () => console.warn("[Metadata] Base cache put error");
       } catch (err) {
         console.warn("[Metadata] Cache write error:", err);
       }
@@ -2115,14 +2472,27 @@ var EMBED_SCRIPT_CACHE = `    // \u2500\u2500 IndexedDB Cache (Base Vault Only) 
         if (!db || !db.objectStoreNames.contains(STORE_NAME)) return resolve(null);
         try {
           const tx = db.transaction(STORE_NAME, "readonly");
+          tx.onerror = () => resolve(null);
+          tx.onabort = () => resolve(null);
           const req = tx.objectStore(STORE_NAME).get(ONDEMAND_CACHE_PREFIX + formatKey);
           req.onsuccess = () => {
             const res = req.result;
-            if (res && res.version === CACHE_VERSION && Array.isArray(res.notes)) {
-              resolve(res);
-            } else {
+            if (!res || res.version !== CACHE_VERSION || !Array.isArray(res.notes)) {
               resolve(null);
+              return;
             }
+            if (res.timestamp) {
+              const age = Date.now() - Number(res.timestamp);
+              if (!Number.isFinite(age) || age > ONDEMAND_CACHE_TTL_MS) {
+                resolve(null);
+                return;
+              }
+            }
+            if (res.baseRefreshedAt != null && state.lastRefreshedAt != null && Number(res.baseRefreshedAt) !== Number(state.lastRefreshedAt)) {
+              resolve(null);
+              return;
+            }
+            resolve(res);
           };
           req.onerror = () => resolve(null);
         } catch (err) {
@@ -2136,12 +2506,16 @@ var EMBED_SCRIPT_CACHE = `    // \u2500\u2500 IndexedDB Cache (Base Vault Only) 
       if (!db || !db.objectStoreNames.contains(STORE_NAME)) return;
       try {
         const tx = db.transaction(STORE_NAME, "readwrite");
-        tx.objectStore(STORE_NAME).put({
+        tx.onerror = () => console.warn("[Metadata] On-demand cache write transaction error");
+        tx.onabort = () => console.warn("[Metadata] On-demand cache write transaction aborted");
+        const req = tx.objectStore(STORE_NAME).put({
           key: ONDEMAND_CACHE_PREFIX + formatKey,
           notes,
           timestamp,
+          baseRefreshedAt: state.lastRefreshedAt || 0,
           version: CACHE_VERSION
         });
+        req.onerror = () => console.warn("[Metadata] On-demand cache put error");
       } catch (err) {
         console.warn("[Metadata] On-demand cache write error:", err);
       }
@@ -2151,11 +2525,46 @@ var EMBED_SCRIPT_CACHE = `    // \u2500\u2500 IndexedDB Cache (Base Vault Only) 
     function setLoadingState(loading) {
       state.isLoading = loading;
       const btn = document.getElementById("refreshBtn");
-      if (btn) btn.classList.toggle("is-loading", loading);
+      if (btn) {
+        btn.classList.toggle("is-loading", loading);
+        btn.disabled = loading;
+      }
     }
 
-    function fetchBaseVault(forceNoticeTitle) {
-      if (!window.callAmplenotePlugin) return;
+    function clearLoadingUI() {
+      if (progressResetTimer) {
+        clearTimeout(progressResetTimer);
+        progressResetTimer = null;
+      }
+      setProgress(0);
+      setLoadingState(false);
+    }
+
+    function beginSyncRequest(preserveNotice = false) {
+      state.requestSeq += 1;
+      clearLoadingUI();
+      if (!preserveNotice) hideNotice();
+      return state.requestSeq;
+    }
+
+    function scheduleProgressReset() {
+      if (progressResetTimer) clearTimeout(progressResetTimer);
+      progressResetTimer = setTimeout(() => {
+        progressResetTimer = null;
+        setProgress(0);
+      }, 350);
+    }
+
+    async function fetchBaseVault(forceNoticeTitle) {
+      if (!window.callAmplenotePlugin) {
+        showNotice("Host API unavailable", "Run this dashboard inside Amplenote to fetch notes.", { state: "error", showOk: true });
+        return null;
+      }
+      const requestId = ++state.requestSeq;
+      if (progressResetTimer) {
+        clearTimeout(progressResetTimer);
+        progressResetTimer = null;
+      }
       const startedAt = performance.now();
       setLoadingState(true);
       setProgress(20);
@@ -2163,49 +2572,63 @@ var EMBED_SCRIPT_CACHE = `    // \u2500\u2500 IndexedDB Cache (Base Vault Only) 
         forceNoticeTitle || "Refreshing metadata cache\u2026",
         "Working in the background. Duration depends on your number of notes and your computer's speed."
       );
-      window.callAmplenotePlugin("refreshNotes", { insertFormat: "both_table" }).then(res => {
+      try {
+        const res = await window.callAmplenotePlugin("refreshNotes", { insertFormat: "both_table" });
+        if (requestId !== state.requestSeq) return null;
+        if (res && res.error) throw new Error(String(res.error));
         setProgress(75);
         const notes = normalizeNotes(res && res.notes ? res.notes : []);
         const ts = (res && res.lastRefreshedAt) ? res.lastRefreshedAt : Date.now();
         const elapsed = ((performance.now() - startedAt) / 1000).toFixed(2) + "s";
+        const skipped = (res && res.skippedCount) ? res.skippedCount : 0;
         state.baseNotes = notes;
         state.activeNotes = notes;
         state.activeSource = "both_table";
         state.lastRefreshedAt = ts;
         state.activeRefreshedAt = ts;
+        state.ondemandCache.clear();
         writeBaseCache(notes, ts);
+        clearOnDemandCachePersistence();
         rebuildTagTreeCache();
         renderTagTree();
         applyFiltersAndRender();
         setProgress(100);
-        setTimeout(() => setProgress(0), 350);
+        scheduleProgressReset();
         setLoadingState(false);
+        const stats = [
+          { label: "Notes Cached", value: notes.length },
+          { label: "Unique Tags", value: countUniqueTags(notes) },
+          { label: "Duration", value: elapsed },
+          { label: "Refreshed At", value: formatTimestamp(ts) }
+        ];
+        if (skipped > 0) stats.push({ label: "Skipped / Failed", value: skipped });
         showNotice("Refresh Complete", "Base vault metadata cache has been updated.", {
           state: "done",
           showOk: true,
-          stats: [
-            { label: "Notes Cached", value: notes.length },
-            { label: "Unique Tags", value: countUniqueTags(notes) },
-            { label: "Duration", value: elapsed },
-            { label: "Refreshed At", value: formatTimestamp(ts) }
-          ]
+          stats
         });
-      }).catch(err => {
+        return notes;
+      } catch (err) {
+        if (requestId !== state.requestSeq) return null;
         console.error("[Metadata] Base refresh failed:", err);
-        setProgress(0);
-        setLoadingState(false);
+        clearLoadingUI();
         showNotice("Refresh Failed", String(err && err.message ? err.message : err), {
           state: "error",
           showOk: true
         });
-      });
+        return null;
+      }
     }
 
     async function fetchOnDemand(formatKey, forceRefresh = false) {
       const isVolatile = VOLATILE_GROUPS.has(formatKey);
+      const requestId = ++state.requestSeq;
+      if (state.isLoading) {
+        clearLoadingUI();
+        hideNotice();
+      }
 
       if (!forceRefresh && !isVolatile) {
-        // 1. Check in-memory cache first
         if (state.ondemandCache.has(formatKey)) {
           const mem = state.ondemandCache.get(formatKey);
           state.activeNotes = mem.notes;
@@ -2214,10 +2637,10 @@ var EMBED_SCRIPT_CACHE = `    // \u2500\u2500 IndexedDB Cache (Base Vault Only) 
           rebuildTagTreeCache();
           renderTagTree();
           applyFiltersAndRender();
-          return;
+          return true;
         }
-        // 2. Fall back to lazy persistent IndexedDB cache
         const persisted = await readOnDemandCache(formatKey);
+        if (requestId !== state.requestSeq) return false;
         if (persisted) {
           const notes = normalizeNotes(persisted.notes);
           const ts = persisted.timestamp || Date.now();
@@ -2228,10 +2651,13 @@ var EMBED_SCRIPT_CACHE = `    // \u2500\u2500 IndexedDB Cache (Base Vault Only) 
           rebuildTagTreeCache();
           renderTagTree();
           applyFiltersAndRender();
-          return;
+          return true;
         }
       }
-      if (!window.callAmplenotePlugin) return;
+      if (!window.callAmplenotePlugin) {
+        showNotice("Host API unavailable", "Run this dashboard inside Amplenote to fetch notes.", { state: "error", showOk: true });
+        return false;
+      }
 
       const label = ONDEMAND_LABELS[formatKey] || formatKey;
       const startedAt = performance.now();
@@ -2242,11 +2668,15 @@ var EMBED_SCRIPT_CACHE = `    // \u2500\u2500 IndexedDB Cache (Base Vault Only) 
         "May take a couple of minutes as this is an on-demand feature \u2014 duration depends on your number of notes and your computer's speed."
       );
 
-      window.callAmplenotePlugin("refreshNotes", { insertFormat: formatKey }).then(res => {
+      try {
+        const res = await window.callAmplenotePlugin("refreshNotes", { insertFormat: formatKey });
+        if (requestId !== state.requestSeq) return false;
+        if (res && res.error) throw new Error(String(res.error));
         setProgress(80);
         const notes = normalizeNotes(res && res.notes ? res.notes : []);
         const ts = (res && res.lastRefreshedAt) ? res.lastRefreshedAt : Date.now();
         const elapsed = ((performance.now() - startedAt) / 1000).toFixed(2) + "s";
+        const skipped = (res && res.skippedCount) ? res.skippedCount : 0;
         if (!isVolatile) {
           state.ondemandCache.set(formatKey, { notes, timestamp: ts });
           writeOnDemandCache(formatKey, notes, ts);
@@ -2258,33 +2688,33 @@ var EMBED_SCRIPT_CACHE = `    // \u2500\u2500 IndexedDB Cache (Base Vault Only) 
         renderTagTree();
         applyFiltersAndRender();
         setProgress(100);
-        setTimeout(() => setProgress(0), 350);
+        scheduleProgressReset();
         setLoadingState(false);
+        const stats = [
+          { label: "Notes Found", value: notes.length },
+          { label: "Unique Tags", value: countUniqueTags(notes) },
+          { label: "Duration", value: elapsed },
+          { label: "Source", value: label }
+        ];
+        if (skipped > 0) stats.push({ label: "Skipped / Failed", value: skipped });
         showNotice(
           isVolatile ? "Live Fetch Complete" : "On-Demand Scan Complete",
           isVolatile
             ? ("Fetched live results for " + label + " (not cached).")
             : ("Saved " + label + " to local cache for faster future loads."),
-          {
-            state: "done",
-            showOk: true,
-            stats: [
-              { label: "Notes Found", value: notes.length },
-              { label: "Unique Tags", value: countUniqueTags(notes) },
-              { label: "Duration", value: elapsed },
-              { label: "Source", value: label }
-            ]
-          }
+          { state: "done", showOk: true, stats }
         );
-      }).catch(err => {
+        return true;
+      } catch (err) {
+        if (requestId !== state.requestSeq) return false;
         console.error("[Metadata] On-demand fetch failed:", err);
-        setProgress(0);
-        setLoadingState(false);
+        clearLoadingUI();
         showNotice("On-Demand Fetch Failed", String(err && err.message ? err.message : err), {
           state: "error",
           showOk: true
         });
-      });
+        return false;
+      }
     }
 
     function combineGroupNoteSets(groupResults, mode) {
@@ -2292,20 +2722,14 @@ var EMBED_SCRIPT_CACHE = `    // \u2500\u2500 IndexedDB Cache (Base Vault Only) 
       if (groupResults.length === 1) return groupResults[0].notes;
 
       if (mode === "AND") {
-        const sets = groupResults.map(gr => new Set(gr.notes.map(n => n.uuid)));
-        const firstMap = new Map(groupResults[0].notes.map(n => [n.uuid, n]));
-        const out = [];
-        for (const [uuid, note] of firstMap.entries()) {
-          if (sets.every(s => s.has(uuid))) out.push(note);
-        }
-        return out;
+        const uuidSets = groupResults.map(gr => new Set(gr.notes.map(n => n && n.uuid).filter(Boolean)));
+        return groupResults[0].notes.filter(n => n && n.uuid && uuidSets.every(set => set.has(n.uuid)));
       }
 
-      // OR (union) deduplicated by uuid
       const merged = new Map();
-      groupResults.forEach(gr => {
-        gr.notes.forEach(n => {
-          const key = n.uuid || ("name:" + n.name);
+      groupResults.forEach((gr, gi) => {
+        gr.notes.forEach((n, ni) => {
+          const key = (n && n.uuid) ? ("u:" + n.uuid) : ("a:" + gi + ":" + ni);
           if (!merged.has(key)) merged.set(key, n);
         });
       });
@@ -2330,11 +2754,11 @@ var EMBED_SCRIPT_CACHE = `    // \u2500\u2500 IndexedDB Cache (Base Vault Only) 
       }
       if (groups.length === 1) {
         const single = groups[0];
-        state.activeGroup = single;
         const local = resolveLocalQuickGroup(single);
         if (local) {
-          state.activeNotes = local.notes;
+          beginSyncRequest();
           state.activeSource = single;
+          state.activeNotes = local.notes;
           state.activeRefreshedAt = local.timestamp;
           rebuildTagTreeCache();
           renderTagTree();
@@ -2344,7 +2768,11 @@ var EMBED_SCRIPT_CACHE = `    // \u2500\u2500 IndexedDB Cache (Base Vault Only) 
         return fetchOnDemand(single, forceRefresh);
       }
 
-      state.activeGroup = "";
+      const requestId = ++state.requestSeq;
+      if (state.isLoading) {
+        clearLoadingUI();
+        hideNotice();
+      }
       const toFetch = [];
       const resolved = [];
 
@@ -2361,6 +2789,7 @@ var EMBED_SCRIPT_CACHE = `    // \u2500\u2500 IndexedDB Cache (Base Vault Only) 
             continue;
           }
           const persisted = await readOnDemandCache(grp);
+          if (requestId !== state.requestSeq) return;
           if (persisted) {
             const notes = normalizeNotes(persisted.notes);
             const timestamp = persisted.timestamp || Date.now();
@@ -2372,6 +2801,7 @@ var EMBED_SCRIPT_CACHE = `    // \u2500\u2500 IndexedDB Cache (Base Vault Only) 
         toFetch.push(grp);
       }
 
+      if (requestId !== state.requestSeq) return;
       if (toFetch.length > 0 && window.callAmplenotePlugin) {
         const startedAt = performance.now();
         const labels = toFetch.map(g => ONDEMAND_LABELS[g] || g).join(", ");
@@ -2385,20 +2815,24 @@ var EMBED_SCRIPT_CACHE = `    // \u2500\u2500 IndexedDB Cache (Base Vault Only) 
           const fetched = await Promise.all(
             toFetch.map(grp =>
               window.callAmplenotePlugin("refreshNotes", { insertFormat: grp }).then(res => {
+                if (res && res.error) throw new Error(String(res.error));
                 const notes = normalizeNotes(res && res.notes ? res.notes : []);
                 const timestamp = (res && res.lastRefreshedAt) ? res.lastRefreshedAt : Date.now();
+                const skipped = (res && res.skippedCount) ? res.skippedCount : 0;
                 if (!VOLATILE_GROUPS.has(grp)) {
                   state.ondemandCache.set(grp, { notes, timestamp });
                   writeOnDemandCache(grp, notes, timestamp);
                 }
-                return { grp, notes, timestamp };
+                return { grp, notes, timestamp, skippedCount: skipped };
               })
             )
           );
+          if (requestId !== state.requestSeq) return;
           resolved.push(...fetched);
           const combined = combineGroupNoteSets(resolved, state.groupMode);
           const maxTs = Math.max(...resolved.map(r => r.timestamp || 0), Date.now());
           const elapsed = ((performance.now() - startedAt) / 1000).toFixed(2) + "s";
+          const skippedTotal = resolved.reduce((sum, r) => sum + (r.skippedCount || 0), 0);
 
           state.activeNotes = combined;
           state.activeSource = "multi_group";
@@ -2407,23 +2841,25 @@ var EMBED_SCRIPT_CACHE = `    // \u2500\u2500 IndexedDB Cache (Base Vault Only) 
           renderTagTree();
           applyFiltersAndRender();
           setProgress(100);
-          setTimeout(() => setProgress(0), 350);
+          scheduleProgressReset();
           setLoadingState(false);
+          const stats = [
+            { label: "Notes Matched", value: combined.length },
+            { label: "Unique Tags", value: countUniqueTags(combined) },
+            { label: "Duration", value: elapsed },
+            { label: "Combine Mode", value: state.groupMode }
+          ];
+          if (skippedTotal > 0) stats.push({ label: "Skipped / Failed", value: skippedTotal });
           showNotice("Multi-Group Scan Complete", "Combined " + groups.length + " groups using " + state.groupMode + " mode.", {
             state: "done",
             showOk: true,
-            stats: [
-              { label: "Notes Matched", value: combined.length },
-              { label: "Unique Tags", value: countUniqueTags(combined) },
-              { label: "Duration", value: elapsed },
-              { label: "Combine Mode", value: state.groupMode }
-            ]
+            stats
           });
           return;
         } catch (err) {
+          if (requestId !== state.requestSeq) return;
           console.error("[Metadata] Multi-group fetch failed:", err);
-          setProgress(0);
-          setLoadingState(false);
+          clearLoadingUI();
           showNotice("Group Fetch Failed", String(err && err.message ? err.message : err), {
             state: "error",
             showOk: true
@@ -2442,8 +2878,8 @@ var EMBED_SCRIPT_CACHE = `    // \u2500\u2500 IndexedDB Cache (Base Vault Only) 
       applyFiltersAndRender();
     }
 
-    function switchToBaseCache() {
-      state.activeGroup = "";
+    function switchToBaseCache(preserveNotice = false) {
+      beginSyncRequest(preserveNotice);
       state.selectedGroups.clear();
       state.activeSource = "both_table";
       state.activeNotes = state.baseNotes;
@@ -2456,51 +2892,131 @@ var EMBED_SCRIPT_CACHE = `    // \u2500\u2500 IndexedDB Cache (Base Vault Only) 
 
 // anp-02-metadata/lib/embed/scriptFilters.js
 var EMBED_SCRIPT_FILTERS = `    // \u2500\u2500 Keyword Boolean Evaluator \u2500\u2500
-    function matchesKeyword(note, rawQuery, exactMatch) {
-      const q = (rawQuery || "").trim();
-      if (!q) return true;
-      const haystack = (note.name + " " + (note.tags || []).join(" ")).toLowerCase();
-
-      if (exactMatch) {
-        return haystack.includes(q.replace(/^"+|"+$/g, "").toLowerCase());
+    function tokenizeKeywordQuery(raw) {
+      const q = String(raw || "").trim();
+      const tokens = [];
+      let i = 0;
+      while (i < q.length) {
+        const ch = q[i];
+        if (/\\s/.test(ch)) { i++; continue; }
+        if (ch === '"') {
+          let j = i + 1;
+          let value = "";
+          while (j < q.length && q[j] !== '"') { value += q[j]; j++; }
+          tokens.push({ type: "term", value: value.toLowerCase() });
+          i = j < q.length ? j + 1 : q.length;
+          continue;
+        }
+        if (ch === "(" || ch === ")") {
+          tokens.push({ type: ch });
+          i++;
+          continue;
+        }
+        let j = i;
+        while (j < q.length && !/\\s/.test(q[j]) && q[j] !== "(" && q[j] !== ")") j++;
+        const word = q.slice(i, j);
+        if (/^AND$/i.test(word)) tokens.push({ type: "and" });
+        else if (/^OR$/i.test(word)) tokens.push({ type: "or" });
+        else if (/^NOT$/i.test(word)) tokens.push({ type: "not" });
+        else tokens.push({ type: "term", value: word.toLowerCase() });
+        i = j;
       }
+      return tokens;
+    }
 
-      // Split by OR first (lower precedence)
-      const orClauses = q.split(/s+ORs+/i).map(s => s.trim()).filter(Boolean);
-      return orClauses.some(clause => {
-        // Tokenize phrases, NOT terms, AND keywords
-        const tokens = [];
-        const re = /"([^"]+)"|S+/g;
-        let m;
-        while ((m = re.exec(clause)) !== null) {
-          tokens.push(m[1] !== undefined ? m[1] : m[0]);
+    function compileKeywordQuery(rawQuery, exactMatch) {
+      const q = String(rawQuery || "").trim();
+      if (!q) return function() { return true; };
+      if (exactMatch) {
+        const needle = q.replace(/^"+|"+$/g, "").toLowerCase();
+        if (!needle) return function() { return true; };
+        return function(note) {
+          const haystack = ((note.name || "") + " " + (note.tags || []).join(" ")).toLowerCase();
+          return haystack.includes(needle);
+        };
+      }
+      const tokens = tokenizeKeywordQuery(q);
+      if (!tokens.length) return function() { return true; };
+      let pos = 0;
+      function parseOr() {
+        let left = parseAnd();
+        while (pos < tokens.length && tokens[pos].type === "or") {
+          pos++;
+          const right = parseAnd();
+          const l = left, r = right;
+          left = function(h) { return l(h) || r(h); };
         }
-        let negateNext = false;
-        for (const tok of tokens) {
-          if (/^AND$/i.test(tok)) continue;
-          if (/^NOT$/i.test(tok)) { negateNext = true; continue; }
-          const term = tok.toLowerCase();
-          const hit = haystack.includes(term);
-          if (negateNext ? hit : !hit) return false;
-          negateNext = false;
+        return left;
+      }
+      function parseAnd() {
+        let left = parseUnary();
+        while (pos < tokens.length) {
+          const type = tokens[pos].type;
+          if (type === "and") {
+            pos++;
+            const right = parseUnary();
+            const l = left, r = right;
+            left = function(h) { return l(h) && r(h); };
+          } else if (type === "term" || type === "not" || type === "(") {
+            const right = parseUnary();
+            const l = left, r = right;
+            left = function(h) { return l(h) && r(h); };
+          } else {
+            break;
+          }
         }
-        return true;
-      });
+        return left;
+      }
+      function parseUnary() {
+        if (pos >= tokens.length) return function() { return true; };
+        const token = tokens[pos];
+        if (token.type === "not") {
+          pos++;
+          const inner = parseUnary();
+          return function(h) { return !inner(h); };
+        }
+        if (token.type === "(") {
+          pos++;
+          const inner = parseOr();
+          if (pos < tokens.length && tokens[pos].type === ")") pos++;
+          return inner;
+        }
+        if (token.type === "term") {
+          pos++;
+          const value = token.value;
+          return function(h) { return h.includes(value); };
+        }
+        return function() { return true; };
+      }
+      const predicate = parseOr();
+      return function(note) {
+        const haystack = ((note.name || "") + " " + (note.tags || []).join(" ")).toLowerCase();
+        return predicate(haystack);
+      };
+    }
+
+    function matchesKeyword(note, rawQuery, exactMatch) {
+      return compileKeywordQuery(rawQuery, exactMatch)(note);
     }
 
     // \u2500\u2500 Tag Tree (from anp-08-gallery) \u2500\u2500
+    function normalizeTagPath(tag) {
+      return String(tag || "").split("/").filter(Boolean).join("/");
+    }
+
     function rebuildTagTreeCache() {
       const root = { name: "", full: "", count: 0, children: new Map() };
       let untaggedCount = 0;
 
       state.activeNotes.forEach(note => {
-        if (!note.tags || !note.tags.length) {
+        const tags = Array.isArray(note.tags) ? note.tags.map(normalizeTagPath).filter(Boolean) : [];
+        if (!tags.length) {
           untaggedCount++;
           return;
         }
         const seen = new Set();
-        note.tags.forEach(tag => {
-          const parts = String(tag).split("/").filter(Boolean);
+        tags.forEach(tag => {
+          const parts = tag.split("/").filter(Boolean);
           let node = root;
           let path = "";
           parts.forEach(part => {
@@ -2562,6 +3078,7 @@ var EMBED_SCRIPT_FILTERS = `    // \u2500\u2500 Keyword Boolean Evaluator \u2500
 
     function renderTagTree() {
       const container = document.getElementById("tagTree");
+      if (!container) return;
       container.replaceChildren();
       if (!state.tagTreeRoot) rebuildTagTreeCache();
       const q = state.tagSearch.trim().toLowerCase();
@@ -2572,6 +3089,8 @@ var EMBED_SCRIPT_FILTERS = `    // \u2500\u2500 Keyword Boolean Evaluator \u2500
         row.style.paddingLeft = (6 + depth * 12) + "px";
         row.setAttribute("role", "treeitem");
         row.setAttribute("aria-selected", isSelected ? "true" : "false");
+        row.setAttribute("aria-level", String(depth + 1));
+        if (onCaret) row.setAttribute("aria-expanded", caretText === "\u25BE" ? "true" : "false");
         row.tabIndex = 0;
 
         const caret = document.createElement("span");
@@ -2579,7 +3098,16 @@ var EMBED_SCRIPT_FILTERS = `    // \u2500\u2500 Keyword Boolean Evaluator \u2500
         caret.textContent = caretText || "";
         if (onCaret) {
           caret.setAttribute("role", "button");
+          caret.setAttribute("aria-label", (caretText === "\u25BE" ? "Collapse " : "Expand ") + label);
+          caret.tabIndex = 0;
           caret.addEventListener("click", e => { e.stopPropagation(); onCaret(); });
+          caret.addEventListener("keydown", e => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              e.stopPropagation();
+              onCaret();
+            }
+          });
         }
 
         const text = document.createElement("span");
@@ -2613,10 +3141,10 @@ var EMBED_SCRIPT_FILTERS = `    // \u2500\u2500 Keyword Boolean Evaluator \u2500
       }, null);
 
       if (state.untaggedCount > 0) {
-        addRow("Untagged", state.untaggedCount, 0, state.selectedTags.has("__untagged__"), state.excludedTags.has("__untagged__"), () => {
-          toggleSelectedTag("__untagged__", false);
+        addRow("Untagged", state.untaggedCount, 0, state.selectedTags.has(UNTAGGED_SENTINEL), state.excludedTags.has(UNTAGGED_SENTINEL), () => {
+          toggleSelectedTag(UNTAGGED_SENTINEL, false);
         }, () => {
-          toggleSelectedTag("__untagged__", true);
+          toggleSelectedTag(UNTAGGED_SENTINEL, true);
         });
       }
 
@@ -2659,13 +3187,13 @@ var EMBED_SCRIPT_FILTERS = `    // \u2500\u2500 Keyword Boolean Evaluator \u2500
     }
 
     function noteMatchesSingleTag(tags, sel) {
-      if (sel === "__untagged__") return tags.length === 0;
-      if (state.excludeSubtags) return tags.some(t => t === sel);
+      if (sel === UNTAGGED_SENTINEL) return tags.length === 0;
+      if (state.excludeSubtags) return tags.includes(sel);
       return tags.some(t => t === sel || t.startsWith(sel + "/"));
     }
 
     function noteMatchesSelectedTags(note) {
-      const tags = note.tags || [];
+      const tags = Array.isArray(note.tags) ? note.tags.map(normalizeTagPath).filter(Boolean) : [];
       if (state.excludedTags.size > 0) {
         for (const ex of state.excludedTags) {
           if (noteMatchesSingleTag(tags, ex)) return false;
@@ -2677,52 +3205,79 @@ var EMBED_SCRIPT_FILTERS = `    // \u2500\u2500 Keyword Boolean Evaluator \u2500
       return selected.some(sel => noteMatchesSingleTag(tags, sel));
     }
 
+    async function loadGroupNotesForExclusion(grp) {
+      const local = resolveLocalQuickGroup(grp);
+      if (local) return local.notes;
+      const isVolatile = VOLATILE_GROUPS.has(grp);
+      if (!isVolatile && state.ondemandCache.has(grp)) {
+        return state.ondemandCache.get(grp).notes;
+      }
+      if (!isVolatile) {
+        const persisted = await readOnDemandCache(grp);
+        if (persisted) {
+          const notes = normalizeNotes(persisted.notes);
+          const timestamp = persisted.timestamp || Date.now();
+          state.ondemandCache.set(grp, { notes, timestamp });
+          return notes;
+        }
+      }
+      if (!window.callAmplenotePlugin) return [];
+      const res = await window.callAmplenotePlugin("refreshNotes", { insertFormat: grp });
+      if (res && res.error) throw new Error(String(res.error));
+      const notes = normalizeNotes(res && res.notes ? res.notes : []);
+      const timestamp = (res && res.lastRefreshedAt) ? res.lastRefreshedAt : Date.now();
+      if (!isVolatile) {
+        state.ondemandCache.set(grp, { notes, timestamp });
+        writeOnDemandCache(grp, notes, timestamp);
+      }
+      return notes;
+    }
 
-    // Helper to resolve excluded group UUIDs into state.excludedGroupUUIDs
     async function refreshExcludedGroupUUIDs() {
       const exGroups = Array.from(state.excludedGroups);
-      const out = new Set();
+      const seq = ++state.excludedSeq;
       if (!exGroups.length) {
-        state.excludedGroupUUIDs = out;
-        return;
+        state.excludedGroupUUIDs = new Set();
+        return [];
       }
-      for (const grp of exGroups) {
-        const local = resolveLocalQuickGroup(grp);
-        if (local) {
-          local.notes.forEach(n => { if (n.uuid) out.add(n.uuid); });
-          continue;
-        }
-        const isVolatile = VOLATILE_GROUPS.has(grp);
-        if (!isVolatile && state.ondemandCache.has(grp)) {
-          state.ondemandCache.get(grp).notes.forEach(n => { if (n.uuid) out.add(n.uuid); });
-          continue;
-        }
-        if (!isVolatile) {
-          const persisted = await readOnDemandCache(grp);
-          if (persisted) {
-            const notes = normalizeNotes(persisted.notes);
-            const timestamp = persisted.timestamp || Date.now();
-            state.ondemandCache.set(grp, { notes, timestamp });
-            notes.forEach(n => { if (n.uuid) out.add(n.uuid); });
-            continue;
-          }
-        }
-        if (window.callAmplenotePlugin) {
+      const needsRemote = exGroups.some(grp => {
+        if (resolveLocalQuickGroup(grp)) return false;
+        if (!VOLATILE_GROUPS.has(grp) && state.ondemandCache.has(grp)) return false;
+        return true;
+      });
+      const showNoticeForLoad = needsRemote && Boolean(window.callAmplenotePlugin);
+      if (showNoticeForLoad) {
+        setLoadingState(true);
+        showNotice("Preparing excluded groups\u2026", "Loading data for excluded group filters \u2014 duration depends on your number of notes and your computer's speed.");
+      }
+      const failed = [];
+      try {
+        const results = await Promise.all(exGroups.map(async grp => {
           try {
-            const res = await window.callAmplenotePlugin("refreshNotes", { insertFormat: grp });
-            const notes = normalizeNotes(res && res.notes ? res.notes : []);
-            const timestamp = (res && res.lastRefreshedAt) ? res.lastRefreshedAt : Date.now();
-            if (!isVolatile) {
-              state.ondemandCache.set(grp, { notes, timestamp });
-              writeOnDemandCache(grp, notes, timestamp);
-            }
-            notes.forEach(n => { if (n.uuid) out.add(n.uuid); });
+            const notes = await loadGroupNotesForExclusion(grp);
+            return { grp, notes };
           } catch (err) {
             console.warn("[Metadata] Failed to fetch excluded group:", grp, err);
+            failed.push(grp);
+            return { grp, notes: [] };
           }
+        }));
+        if (seq !== state.excludedSeq) return [];
+        const out = new Set();
+        results.forEach(entry => {
+          (entry.notes || []).forEach(n => { if (n && n.uuid) out.add(n.uuid); });
+        });
+        state.excludedGroupUUIDs = out;
+        if (failed.length > 0) {
+          showNotice("Excluded Group Load Failed", "Could not load: " + failed.join(", "), { state: "error", showOk: true });
+        }
+        return failed;
+      } finally {
+        if (showNoticeForLoad && seq === state.excludedSeq) {
+          clearLoadingUI();
+          if (failed.length === 0) hideNotice();
         }
       }
-      state.excludedGroupUUIDs = out;
     }
 
     function setGroupMode(mode) {
@@ -2749,19 +3304,19 @@ var EMBED_SCRIPT_FILTERS = `    // \u2500\u2500 Keyword Boolean Evaluator \u2500
     document.getElementById("btnClearGroups").addEventListener("click", () => {
       state.selectedGroups.clear();
       state.excludedGroups.clear();
+      state.excludedSeq += 1;
       state.excludedGroupUUIDs = new Set();
       switchToBaseCache();
     });
 
     async function toggleGroupPill(grp, isExclude) {
-      state.quickView = "cached_all";
       if (isExclude) {
         state.selectedGroups.delete(grp);
         if (state.excludedGroups.has(grp)) state.excludedGroups.delete(grp);
         else state.excludedGroups.add(grp);
-        await refreshExcludedGroupUUIDs();
+        const failedExcluded = await refreshExcludedGroupUUIDs();
         if (state.selectedGroups.size === 0) {
-          applyFiltersAndRender();
+          switchToBaseCache(failedExcluded.length > 0);
         } else {
           applySelectedGroups(false);
         }
@@ -2780,15 +3335,14 @@ var EMBED_SCRIPT_FILTERS = `    // \u2500\u2500 Keyword Boolean Evaluator \u2500
         if (state.selectedGroups.has(grp)) state.selectedGroups.delete(grp);
         else state.selectedGroups.add(grp);
       }
-      await refreshExcludedGroupUUIDs();
+      const failedExcluded = await refreshExcludedGroupUUIDs();
       if (state.selectedGroups.size === 0) {
-        switchToBaseCache();
+        switchToBaseCache(failedExcluded.length > 0);
       } else {
         applySelectedGroups(false);
       }
     }
 
-    // Listen to ALL [data-group] buttons inside Group Filter (Quick Views + Groups)
     document.getElementById("groupFilterSection").addEventListener("click", e => {
       const btn = e.target.closest("[data-group]");
       if (!btn) return;
@@ -2854,10 +3408,9 @@ var EMBED_SCRIPT_FILTERS = `    // \u2500\u2500 Keyword Boolean Evaluator \u2500
       state.excludedTags.clear();
       state.selectedGroups.clear();
       state.excludedGroups.clear();
+      state.excludedSeq += 1;
       state.excludedGroupUUIDs = new Set();
       state.tagSearch = "";
-      state.quickView = "cached_all";
-      state.activeGroup = "";
       document.getElementById("keywordInput").value = "";
       document.getElementById("exactMatchChk").checked = false;
       document.getElementById("tagSearchInput").value = "";
@@ -2866,10 +3419,36 @@ var EMBED_SCRIPT_FILTERS = `    // \u2500\u2500 Keyword Boolean Evaluator \u2500
 
 // anp-02-metadata/lib/embed/scriptUi.js
 var EMBED_SCRIPT_UI = `    // \u2500\u2500 Helpers \u2500\u2500
+    function sanitizeInlineText(value) {
+      return String(value ?? "").split("\\r").join(" ").split("\\n").join(" ");
+    }
+
+    function escapeLinkLabel(value) {
+      return sanitizeInlineText(value).split("[").join("&#91;").split("]").join("&#93;");
+    }
+
+    function escapeTableCell(value) {
+      return sanitizeInlineText(value).split("|").join("&#124;");
+    }
+
+    function formatMarkdownUrl(url) {
+      return sanitizeInlineText(url).trim().split(")").join("%29");
+    }
+
+    function buildNoteUrl(uuid) {
+      return "https://www.amplenote.com/notes/" + encodeURIComponent(String(uuid));
+    }
+
+    function formatNoteLink(name, uuid) {
+      return "[" + escapeLinkLabel(name) + "](" + buildNoteUrl(uuid) + ")";
+    }
+
     function formatTimestamp(ts) {
-      if (!ts) return "Never";
+      if (ts === null || ts === undefined || ts === "") return "Never";
       try {
-        return new Date(ts).toLocaleString(undefined, {
+        const date = ts instanceof Date ? ts : new Date(ts);
+        if (Number.isNaN(date.getTime())) return "Never";
+        return date.toLocaleString(undefined, {
           year: "numeric",
           month: "short",
           day: "2-digit",
@@ -2878,18 +3457,32 @@ var EMBED_SCRIPT_UI = `    // \u2500\u2500 Helpers \u2500\u2500
           second: "2-digit"
         });
       } catch {
-        return String(ts);
+        return "Never";
       }
     }
 
     function normalizeNotes(arr) {
       if (!Array.isArray(arr)) return [];
       return arr.map(n => ({
-        uuid: n.uuid || "",
-        name: (n.name && String(n.name).trim()) ? String(n.name).trim() : "Untitled Note",
-        tags: Array.isArray(n.tags) ? n.tags.filter(Boolean) : [],
-        publicURL: n.publicURL || ""
+        uuid: (n && n.uuid) ? String(n.uuid) : "",
+        name: (n && typeof n.name === "string" && n.name.trim()) ? n.name.trim() : "Untitled Note",
+        tags: Array.isArray(n && n.tags) ? n.tags.filter(t => typeof t === "string" && t.length > 0) : [],
+        publicURL: (n && n.publicURL) ? String(n.publicURL) : "",
+        created: (n && n.created != null) ? n.created : "",
+        updated: (n && (n.updated ?? n.changed) != null) ? (n.updated ?? n.changed) : ""
       }));
+    }
+
+    function toTimestampMs(val) {
+      if (val == null || val === "") return NaN;
+      if (typeof val === "number") return val < 1e11 ? val * 1000 : val;
+      if (val instanceof Date) return val.getTime();
+      const s = String(val).trim();
+      if (/^\\d+$/.test(s)) {
+        const num = Number(s);
+        return num < 1e11 ? num * 1000 : num;
+      }
+      return Date.parse(s);
     }
 
     function setProgress(pct) {
@@ -2911,6 +3504,8 @@ var EMBED_SCRIPT_UI = `    // \u2500\u2500 Helpers \u2500\u2500
       return s.size;
     }
 
+    let noticeReturnFocus = null;
+
     function showNotice(title, message, options = {}) {
       const backdrop = document.getElementById("workModalBackdrop");
       const box = document.getElementById("workNotice");
@@ -2921,7 +3516,10 @@ var EMBED_SCRIPT_UI = `    // \u2500\u2500 Helpers \u2500\u2500
       const statsEl = document.getElementById("workStats");
       const actionsEl = document.getElementById("workNoticeActions");
       const okBtn = document.getElementById("workNoticeOk");
-      if (noticeTimer) { clearTimeout(noticeTimer); noticeTimer = null; }
+      if (noticeFocusTimer) { clearTimeout(noticeFocusTimer); noticeFocusTimer = null; }
+      if (backdrop && !backdrop.classList.contains("visible")) {
+        noticeReturnFocus = document.activeElement;
+      }
 
       tEl.textContent = title;
       mEl.textContent = message;
@@ -2964,22 +3562,52 @@ var EMBED_SCRIPT_UI = `    // \u2500\u2500 Helpers \u2500\u2500
       actionsEl.classList.toggle("visible", showOk);
       backdrop.classList.add("visible");
       if (showOk && okBtn) {
-        setTimeout(() => okBtn.focus(), 20);
+        noticeFocusTimer = setTimeout(() => {
+          noticeFocusTimer = null;
+          okBtn.focus();
+        }, 20);
       }
     }
 
     function hideNotice() {
       const backdrop = document.getElementById("workModalBackdrop");
       if (backdrop) backdrop.classList.remove("visible");
+      if (noticeFocusTimer) { clearTimeout(noticeFocusTimer); noticeFocusTimer = null; }
+      if (noticeReturnFocus && typeof noticeReturnFocus.focus === "function") {
+        const el = noticeReturnFocus;
+        noticeReturnFocus = null;
+        try { el.focus(); } catch (err) { console.warn("[Metadata] Failed to restore focus:", err); }
+      }
+    }
+
+    function trapFocus(container, e) {
+      if (e.key !== "Tab" || !container) return;
+      const focusables = Array.from(container.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')).filter(el => !el.disabled);
+      if (!focusables.length) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
     }
 
     document.getElementById("workNoticeOk").addEventListener("click", hideNotice);
     document.addEventListener("keydown", e => {
       const backdrop = document.getElementById("workModalBackdrop");
+      if (!backdrop || !backdrop.classList.contains("visible")) return;
       const actionsEl = document.getElementById("workNoticeActions");
-      if (backdrop.classList.contains("visible") && actionsEl.classList.contains("visible") && (e.key === "Escape" || e.key === "Enter")) {
+      if (e.key === "Escape") {
         e.preventDefault();
         hideNotice();
+      } else if (e.key === "Enter" && actionsEl.classList.contains("visible")) {
+        e.preventDefault();
+        hideNotice();
+      } else if (e.key === "Tab") {
+        trapFocus(backdrop.querySelector(".work-notice"), e);
       }
     });
 
@@ -3031,10 +3659,12 @@ var EMBED_SCRIPT_UI = `    // \u2500\u2500 Helpers \u2500\u2500
     function syncSidebar() {
       const sb = document.getElementById("sidebar");
       const bd = document.getElementById("sidebarBackdrop");
+      if (!sb || !bd) return;
       sb.classList.toggle("hidden", !state.sidebarOpen);
       bd.classList.toggle("visible", state.sidebarOpen && window.innerWidth <= 760);
     }
     syncSidebar();
+    window.addEventListener("resize", syncSidebar);
 
     document.getElementById("sidebarToggleBtn").addEventListener("click", () => {
       state.sidebarOpen = !state.sidebarOpen;
@@ -3051,6 +3681,7 @@ var EMBED_SCRIPT_UI = `    // \u2500\u2500 Helpers \u2500\u2500
         const sec = document.getElementById(id);
         if (!sec) return;
         const collapsed = sec.classList.toggle("is-collapsed");
+        head.setAttribute("aria-expanded", collapsed ? "false" : "true");
         const arrow = head.querySelector(".side-title span");
         if (arrow) arrow.textContent = collapsed ? "\u25B8" : "\u25BE";
       });
@@ -3082,17 +3713,26 @@ var EMBED_SCRIPT_UI = `    // \u2500\u2500 Helpers \u2500\u2500
       root.appendChild(frag);
     })();
 
-
     // \u2500\u2500 Filtering, Sorting & Rendering \u2500\u2500
     function applyFiltersAndRender() {
+      const keywordMatcher = compileKeywordQuery(state.keyword, state.exactMatch);
       let list = state.activeNotes.filter(note => {
-        if (state.quickView === "untitled" && note.name !== "Untitled Note") return false;
-        if (state.quickView === "untagged_local" && note.tags.length > 0) return false;
         if (state.excludedGroupUUIDs && state.excludedGroupUUIDs.size > 0 && state.excludedGroupUUIDs.has(note.uuid)) return false;
         if (!noteMatchesSelectedTags(note)) return false;
-        if (!matchesKeyword(note, state.keyword, state.exactMatch)) return false;
+        if (!keywordMatcher(note)) return false;
         return true;
       });
+
+      const compareDate = (a, b, field, dir) => {
+        const aMs = toTimestampMs(a[field]);
+        const bMs = toTimestampMs(b[field]);
+        const aOk = !Number.isNaN(aMs);
+        const bOk = !Number.isNaN(bMs);
+        if (!aOk && !bOk) return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
+        if (!aOk) return 1;
+        if (!bOk) return -1;
+        return dir === "asc" ? aMs - bMs : bMs - aMs;
+      };
 
       list = [...list];
       switch (state.sortBy) {
@@ -3108,6 +3748,18 @@ var EMBED_SCRIPT_UI = `    // \u2500\u2500 Helpers \u2500\u2500
         case "tagcount_desc":
           list.sort((a, b) => (b.tags.length - a.tags.length) || a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
           break;
+        case "created_desc":
+          list.sort((a, b) => compareDate(a, b, "created", "desc"));
+          break;
+        case "created_asc":
+          list.sort((a, b) => compareDate(a, b, "created", "asc"));
+          break;
+        case "updated_desc":
+          list.sort((a, b) => compareDate(a, b, "updated", "desc"));
+          break;
+        case "updated_asc":
+          list.sort((a, b) => compareDate(a, b, "updated", "asc"));
+          break;
         default:
           list.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
       }
@@ -3119,6 +3771,7 @@ var EMBED_SCRIPT_UI = `    // \u2500\u2500 Helpers \u2500\u2500
     }
 
     function renderPills(list) {
+      hideTagPopover();
       const grid = document.getElementById("pillGrid");
       const empty = document.getElementById("emptyState");
       if (!list.length) {
@@ -3136,10 +3789,14 @@ var EMBED_SCRIPT_UI = `    // \u2500\u2500 Helpers \u2500\u2500
         const pill = document.createElement("div");
         pill.className = "note-pill";
 
-        const title = document.createElement("span");
+        const title = document.createElement("button");
+        title.type = "button";
         title.className = "pill-title";
         title.textContent = note.name;
-        title.title = note.name;
+        const metaLines = [note.name];
+        if (note.created) metaLines.push("Created: " + formatTimestamp(toTimestampMs(note.created)));
+        if (note.updated) metaLines.push("Modified: " + formatTimestamp(toTimestampMs(note.updated)));
+        title.title = metaLines.join("\\n");
         if (note.uuid) {
           title.addEventListener("click", () => openNote(note.uuid));
         }
@@ -3147,7 +3804,6 @@ var EMBED_SCRIPT_UI = `    // \u2500\u2500 Helpers \u2500\u2500
         const actions = document.createElement("div");
         actions.className = "pill-actions";
 
-        // Tag icon (hover shows tag list popover)
         const tagBtn = document.createElement("button");
         tagBtn.type = "button";
         tagBtn.className = "pill-icon-btn" + (note.tags.length ? " has-tags" : "");
@@ -3158,7 +3814,6 @@ var EMBED_SCRIPT_UI = `    // \u2500\u2500 Helpers \u2500\u2500
         tagBtn.addEventListener("mouseleave", hideTagPopover);
         tagBtn.addEventListener("blur", hideTagPopover);
 
-        // Open link icon (side by side with tag icon)
         const openBtn = document.createElement("button");
         openBtn.type = "button";
         openBtn.className = "pill-icon-btn";
@@ -3219,8 +3874,12 @@ var EMBED_SCRIPT_UI = `    // \u2500\u2500 Helpers \u2500\u2500
     }
 
     function hideTagPopover() {
-      tagPopover.classList.remove("visible");
+      if (tagPopover) tagPopover.classList.remove("visible");
     }
+
+    document.addEventListener("keydown", e => {
+      if (e.key === "Escape") hideTagPopover();
+    });
 
     // \u2500\u2500 Active Filter Chips & Footer \u2500\u2500
     function renderActiveChips() {
@@ -3243,9 +3902,14 @@ var EMBED_SCRIPT_UI = `    // \u2500\u2500 Helpers \u2500\u2500
       }
 
       state.excludedGroups.forEach(grp => {
-        addChip("\u2212 Group: " + (ONDEMAND_LABELS[grp] || grp), () => {
+        addChip("\u2212 Group: " + (ONDEMAND_LABELS[grp] || grp), async () => {
           state.excludedGroups.delete(grp);
-          applySelectedGroups(false);
+          const failedExcluded = await refreshExcludedGroupUUIDs();
+          if (state.selectedGroups.size === 0) {
+            switchToBaseCache(failedExcluded.length > 0);
+          } else {
+            applySelectedGroups(false);
+          }
         }, true);
       });
 
@@ -3263,11 +3927,6 @@ var EMBED_SCRIPT_UI = `    // \u2500\u2500 Helpers \u2500\u2500
         if (state.selectedGroups.size > 1) {
           addChip("Mode: " + state.groupMode, null);
         }
-      } else if (state.quickView !== "cached_all") {
-        addChip("View: " + (ONDEMAND_LABELS[state.quickView] || state.quickView), () => {
-          state.quickView = "cached_all";
-          switchToBaseCache();
-        });
       }
 
       if (state.keyword.trim()) {
@@ -3279,7 +3938,7 @@ var EMBED_SCRIPT_UI = `    // \u2500\u2500 Helpers \u2500\u2500
       }
 
       state.selectedTags.forEach(t => {
-        const label = t === "__untagged__" ? "Untagged" : ("#" + t);
+        const label = t === UNTAGGED_SENTINEL ? "Untagged" : ("#" + t);
         addChip(label, () => {
           state.selectedTags.delete(t);
           renderTagTree();
@@ -3287,7 +3946,7 @@ var EMBED_SCRIPT_UI = `    // \u2500\u2500 Helpers \u2500\u2500
         });
       });
       state.excludedTags.forEach(t => {
-        const label = "\u2212 " + (t === "__untagged__" ? "Untagged" : ("#" + t));
+        const label = "\u2212 " + (t === UNTAGGED_SENTINEL ? "Untagged" : ("#" + t));
         addChip(label, () => {
           state.excludedTags.delete(t);
           renderTagTree();
@@ -3352,7 +4011,6 @@ var EMBED_SCRIPT_UI = `    // \u2500\u2500 Helpers \u2500\u2500
         footerSource.appendChild(strong);
       }
 
-      // Sync active button highlights
       document.querySelectorAll("[data-view]").forEach(btn => {
         btn.classList.toggle("active", state.selectedGroups.size === 0 && state.excludedGroups.size === 0 && btn.getAttribute("data-view") === "cached_all");
       });
@@ -3371,16 +4029,37 @@ var EMBED_SCRIPT_UI = `    // \u2500\u2500 Helpers \u2500\u2500
       }
     }, { passive: false });
 
+    // \u2500\u2500 Refresh Active View \u2500\u2500
+    async function refreshCurrentView() {
+      if (state.isLoading) return;
+      const source = state.activeSource;
+      if (source === "both_table") {
+        await fetchBaseVault("Refreshing metadata cache\u2026");
+        return;
+      }
+      if (source === "multi_group") {
+        const hasLocal = Array.from(state.selectedGroups).some(grp => grp === "untitled" || grp === "untagged_local");
+        if (hasLocal) {
+          const refreshed = await fetchBaseVault("Refreshing metadata cache\u2026");
+          if (!refreshed) return;
+        }
+        await applySelectedGroups(true);
+        return;
+      }
+      if (source === "untitled" || source === "untagged_local") {
+        const refreshed = await fetchBaseVault("Refreshing metadata cache\u2026");
+        if (!refreshed) return;
+        if (state.selectedGroups.has(source)) {
+          await applySelectedGroups(false);
+        }
+        return;
+      }
+      await fetchOnDemand(source, true);
+    }
 
     // \u2500\u2500 Event Wiring \u2500\u2500
     document.getElementById("refreshBtn").addEventListener("click", () => {
-      if (state.activeSource === "both_table") {
-        fetchBaseVault("Refreshing metadata cache\u2026");
-      } else if (state.activeSource === "multi_group") {
-        applySelectedGroups(true);
-      } else {
-        fetchOnDemand(state.activeSource, true);
-      }
+      refreshCurrentView();
     });
 
     document.getElementById("sortSelect").addEventListener("change", e => {
@@ -3403,11 +4082,13 @@ var EMBED_SCRIPT_UI = `    // \u2500\u2500 Helpers \u2500\u2500
       btn.addEventListener("click", () => {
         const input = document.getElementById("keywordInput");
         const ins = btn.getAttribute("data-insert");
-        const start = input.selectionStart || input.value.length;
-        const end = input.selectionEnd || input.value.length;
+        const start = typeof input.selectionStart === "number" ? input.selectionStart : input.value.length;
+        const end = typeof input.selectionEnd === "number" ? input.selectionEnd : input.value.length;
         input.value = input.value.slice(0, start) + ins + input.value.slice(end);
-        state.keyword = input.value;
+        const nextPos = start + ins.length;
         input.focus();
+        if (typeof input.setSelectionRange === "function") input.setSelectionRange(nextPos, nextPos);
+        state.keyword = input.value;
         applyFiltersAndRender();
       });
     });
@@ -3415,17 +4096,12 @@ var EMBED_SCRIPT_UI = `    // \u2500\u2500 Helpers \u2500\u2500
     document.querySelectorAll("[data-view]").forEach(btn => {
       btn.addEventListener("click", () => {
         const view = btn.getAttribute("data-view");
-        state.activeGroup = "";
-        state.selectedGroups.clear();
-        state.quickView = view;
-        if (view === "empty_content_only" || view === "published_only") {
-          fetchOnDemand(view, false);
-        } else {
+        if (view === "cached_all") {
+          state.selectedGroups.clear();
           switchToBaseCache();
         }
       });
     });
-
 
     const emptyResetBtn = document.getElementById("emptyResetBtn");
     if (emptyResetBtn) emptyResetBtn.addEventListener("click", resetAllFilters);
@@ -3459,20 +4135,25 @@ var EMBED_SCRIPT_UI = `    // \u2500\u2500 Helpers \u2500\u2500
     document.addEventListener("click", closeAllMenus);
     document.addEventListener("keydown", e => { if (e.key === "Escape") closeAllMenus(); });
 
-    // Save to Note (Table / List)
     document.getElementById("saveMenu").addEventListener("click", e => {
       const item = e.target.closest("[data-save-format]");
       if (!item) return;
       const format = item.getAttribute("data-save-format");
       const target = item.getAttribute("data-save-target");
       closeAllMenus();
-      if (window.callAmplenotePlugin) {
-        window.callAmplenotePlugin("saveToNote", {
-          notes: state.filteredNotes,
-          format,
-          target
-        });
+      if (!window.callAmplenotePlugin) {
+        showNotice("Host API unavailable", "Run this dashboard inside Amplenote to save notes.", { state: "error", showOk: true });
+        return;
       }
+      if (!state.filteredNotes.length) {
+        showNotice("Nothing to save", "No notes match the current filters.", { state: "done", showOk: true });
+        return;
+      }
+      window.callAmplenotePlugin("saveToNote", {
+        notes: state.filteredNotes,
+        format,
+        target
+      }).catch(console.error);
     });
 
     // Download (MD, JSON, TXT, CSV)
@@ -3501,20 +4182,29 @@ var EMBED_SCRIPT_UI = `    // \u2500\u2500 Helpers \u2500\u2500
       const notes = state.filteredNotes;
       closeAllMenus();
 
+      if (!notes.length) {
+        showNotice("Nothing to export", "No notes match the current filters.", { state: "done", showOk: true });
+        return;
+      }
+
       if (fmt === "md_table") {
         const hasPub = notes.some(n => Boolean(n.publicURL));
         const header = hasPub ? "| Note Name | Tags | Public URL |\\n|---|---|---|\\n" : "| Note Name | Tags |\\n|---|---|\\n";
         const rows = notes.map(n => {
-          const link = n.uuid ? "[" + n.name + "](https://www.amplenote.com/notes/" + n.uuid + ")" : n.name;
-          const tags = n.tags.join(", ");
-          return hasPub ? "| " + link + " | " + tags + " | " + (n.publicURL || "") + " |" : "| " + link + " | " + tags + " |";
+          const link = n.uuid ? formatNoteLink(n.name, n.uuid) : escapeLinkLabel(n.name);
+          const tags = escapeTableCell(n.tags.join(", "));
+          if (hasPub) {
+            const pub = n.publicURL ? "[" + formatMarkdownUrl(n.publicURL) + "](" + formatMarkdownUrl(n.publicURL) + ")" : "";
+            return "| " + escapeTableCell(link) + " | " + tags + " | " + escapeTableCell(pub) + " |";
+          }
+          return "| " + escapeTableCell(link) + " | " + tags + " |";
         }).join("\\n");
         triggerDownload(header + rows, makeFilename("md"), "text/markdown;charset=utf-8");
       } else if (fmt === "md_list") {
         const rows = notes.map(n => {
-          const link = n.uuid ? "[" + n.name + "](https://www.amplenote.com/notes/" + n.uuid + ")" : n.name;
-          const tags = n.tags.length ? " [" + n.tags.join(", ") + "]" : "";
-          const pub = n.publicURL ? " \u2014 " + n.publicURL : "";
+          const link = n.uuid ? formatNoteLink(n.name, n.uuid) : escapeLinkLabel(n.name);
+          const tags = n.tags.length ? " [" + sanitizeInlineText(n.tags.join(", ")) + "]" : "";
+          const pub = n.publicURL ? " \u2014 " + formatMarkdownUrl(n.publicURL) : "";
           return "- " + link + tags + pub;
         }).join("\\n");
         triggerDownload(rows, makeFilename("md"), "text/markdown;charset=utf-8");
@@ -3527,29 +4217,31 @@ var EMBED_SCRIPT_UI = `    // \u2500\u2500 Helpers \u2500\u2500
           notes: notes.map(n => ({
             name: n.name,
             uuid: n.uuid,
-            url: n.uuid ? "https://www.amplenote.com/notes/" + n.uuid : "",
+            url: n.uuid ? buildNoteUrl(n.uuid) : "",
             tags: n.tags,
+            ...(n.created ? { created: n.created } : {}),
+            ...(n.updated ? { updated: n.updated } : {}),
             ...(n.publicURL ? { publicURL: n.publicURL } : {})
           }))
         };
         triggerDownload(JSON.stringify(payload, null, 2), makeFilename("json"), "application/json;charset=utf-8");
       } else if (fmt === "txt") {
         const rows = notes.map(n => {
-          const tags = n.tags.length ? " | Tags: " + n.tags.join(", ") : "";
-          const url = n.uuid ? " | https://www.amplenote.com/notes/" + n.uuid : "";
-          const pub = n.publicURL ? " | Public: " + n.publicURL : "";
-          return n.name + tags + url + pub;
+          const tags = n.tags.length ? " | Tags: " + sanitizeInlineText(n.tags.join(", ")) : "";
+          const url = n.uuid ? " | " + buildNoteUrl(n.uuid) : "";
+          const pub = n.publicURL ? " | Public: " + formatMarkdownUrl(n.publicURL) : "";
+          return sanitizeInlineText(n.name) + tags + url + pub;
         }).join("\\n");
         triggerDownload(rows, makeFilename("txt"), "text/plain;charset=utf-8");
       } else if (fmt === "csv") {
-        const esc = v => '"' + String(v || "").replace(/"/g, '""') + '"';
-        const lines = ["Note Name,UUID,Tags,URL,Public URL"];
+        const esc = v => '"' + String(v ?? "").replace(/"/g, '""') + '"';
+        const lines = [String.fromCharCode(0xFEFF) + "Note Name,UUID,Tags,URL,Public URL"];
         notes.forEach(n => {
           lines.push([
             esc(n.name),
             esc(n.uuid),
             esc(n.tags.join(", ")),
-            esc(n.uuid ? "https://www.amplenote.com/notes/" + n.uuid : ""),
+            esc(n.uuid ? buildNoteUrl(n.uuid) : ""),
             esc(n.publicURL || "")
           ].join(","));
         });
@@ -3557,7 +4249,7 @@ var EMBED_SCRIPT_UI = `    // \u2500\u2500 Helpers \u2500\u2500
       }
     });
 
-    // \u2500\u2500 Persisted UI Preferences (#2) \u2500\u2500
+    // \u2500\u2500 Persisted UI Preferences \u2500\u2500
     function savePrefs() {
       try {
         const collapsed = [];
@@ -3591,11 +4283,13 @@ var EMBED_SCRIPT_UI = `    // \u2500\u2500 Helpers \u2500\u2500
             const sec = document.getElementById(id);
             if (!sec) return;
             sec.classList.add("is-collapsed");
+            const head = sec.querySelector(".side-head");
+            if (head) head.setAttribute("aria-expanded", "false");
             const arrow = sec.querySelector(".side-title span");
             if (arrow) arrow.textContent = "\u25B8";
           });
         }
-        if (p.sortBy) {
+        if (typeof p.sortBy === "string" && VALID_SORT_BY.has(p.sortBy)) {
           state.sortBy = p.sortBy;
           const sel = document.getElementById("sortSelect");
           if (sel) sel.value = p.sortBy;
@@ -3628,7 +4322,7 @@ var EMBED_SCRIPT_UI = `    // \u2500\u2500 Helpers \u2500\u2500
       head.addEventListener("click", savePrefs);
     });
 
-    // \u2500\u2500 Offline Banner (#4) \u2500\u2500
+    // \u2500\u2500 Offline Banner \u2500\u2500
     function syncOfflineBanner() {
       const banner = document.getElementById("offlineBanner");
       if (banner) banner.classList.toggle("visible", !navigator.onLine);
@@ -3637,12 +4331,22 @@ var EMBED_SCRIPT_UI = `    // \u2500\u2500 Helpers \u2500\u2500
     window.addEventListener("offline", syncOfflineBanner);
     syncOfflineBanner();
 
-    // \u2500\u2500 Keyboard Shortcuts Modal & Bindings (#1) \u2500\u2500
+    // \u2500\u2500 Keyboard Shortcuts Modal & Bindings \u2500\u2500
     const shortcutsBackdrop = document.getElementById("shortcutsBackdrop");
+    let shortcutsReturnFocus = null;
     function toggleShortcutsModal(show) {
       if (!shortcutsBackdrop) return;
       const open = typeof show === "boolean" ? show : !shortcutsBackdrop.classList.contains("visible");
       shortcutsBackdrop.classList.toggle("visible", open);
+      if (open) {
+        shortcutsReturnFocus = document.activeElement;
+        const closeBtn = document.getElementById("shortcutsCloseBtn");
+        if (closeBtn) setTimeout(() => closeBtn.focus(), 20);
+      } else if (shortcutsReturnFocus && typeof shortcutsReturnFocus.focus === "function") {
+        const el = shortcutsReturnFocus;
+        shortcutsReturnFocus = null;
+        try { el.focus(); } catch (err) { console.warn("[Metadata] Failed to restore focus:", err); }
+      }
     }
     document.getElementById("shortcutsBtn").addEventListener("click", () => toggleShortcutsModal(true));
     document.getElementById("shortcutsCloseBtn").addEventListener("click", () => toggleShortcutsModal(false));
@@ -3655,6 +4359,13 @@ var EMBED_SCRIPT_UI = `    // \u2500\u2500 Helpers \u2500\u2500
         toggleShortcutsModal(false);
         return;
       }
+      if (shortcutsBackdrop.classList.contains("visible")) {
+        if (e.key === "Tab") trapFocus(shortcutsBackdrop.querySelector(".work-notice"), e);
+        return;
+      }
+      const workBackdrop = document.getElementById("workModalBackdrop");
+      if (workBackdrop && workBackdrop.classList.contains("visible")) return;
+
       const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : "";
       if (tag === "input" || tag === "textarea" || tag === "select" || (e.target && e.target.isContentEditable)) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -3683,16 +4394,19 @@ var EMBED_SCRIPT_UI = `    // \u2500\u2500 Helpers \u2500\u2500
     openCacheDB().then(async () => {
       try {
         const savedTs = localStorage.getItem(CACHE_KEY_LAST_REFRESH);
-        if (savedTs) state.lastRefreshedAt = Number(savedTs);
+        if (savedTs !== null && savedTs !== "") {
+          const parsed = Number(savedTs);
+          if (Number.isFinite(parsed)) state.lastRefreshedAt = parsed;
+        }
       } catch (err) {
         console.warn("[Metadata] Failed to read last refresh timestamp:", err);
       }
 
       const cached = await readBaseCache();
-      if (cached && cached.notes.length) {
+      if (cached && Array.isArray(cached.notes)) {
         state.baseNotes = normalizeNotes(cached.notes);
         state.activeNotes = state.baseNotes;
-        state.lastRefreshedAt = cached.timestamp || state.lastRefreshedAt;
+        if (cached.timestamp) state.lastRefreshedAt = cached.timestamp;
         state.activeRefreshedAt = state.lastRefreshedAt;
         rebuildTagTreeCache();
         renderTagTree();
@@ -3701,6 +4415,9 @@ var EMBED_SCRIPT_UI = `    // \u2500\u2500 Helpers \u2500\u2500
         applyFiltersAndRender();
         fetchBaseVault("First-time setup: building metadata cache\u2026");
       }
+    }).catch(err => {
+      console.error("[Metadata] Boot failed:", err);
+      showNotice("Initialization Failed", String(err && err.message ? err.message : err), { state: "error", showOk: true });
     });`;
 
 // anp-02-metadata/lib/embed.js
@@ -3712,6 +4429,14 @@ function renderMetadataEmbed(app) {
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Metadata Dashboard</title>
+<script>
+  (function() {
+    try {
+      var saved = localStorage.getItem("metadata_plugin_theme_v2");
+      if (saved) document.documentElement.setAttribute("data-theme", saved);
+    } catch (err) {}
+  })();
+</script>
 <style>${EMBED_STYLES}</style>
 </head>
 <body>
@@ -3736,15 +4461,18 @@ ${EMBED_SCRIPT_UI}
 function parseEmbedNoteItem(item) {
   if (typeof item === "object" && item !== null) {
     const entry = {
-      uuid: item.uuid || "",
-      name: item.name || "Untitled Note",
-      tags: Array.isArray(item.tags) ? item.tags : []
+      uuid: item.uuid ? String(item.uuid) : "",
+      name: normalizeNoteName(item.name),
+      tags: Array.isArray(item.tags) ? item.tags.filter((tag) => typeof tag === "string" && tag.length > 0) : []
     };
-    if (item.publicURL) entry.publicURL = item.publicURL;
+    if (item.publicURL) entry.publicURL = String(item.publicURL);
+    if (item.created != null && item.created !== "") entry.created = item.created;
+    const modified = item.updated ?? item.changed;
+    if (modified != null && modified !== "") entry.updated = modified;
     return entry;
   }
   const extractLink = (text) => {
-    const mdMatch = text.match(/^\[(.*?)\]\((https?:\/\/[^\s)]+)\)$/);
+    const mdMatch = text.match(/^\[(.*)\]\((https?:\/\/[^\s)]+)\)$/);
     if (mdMatch) {
       const uuidMatch = mdMatch[2].match(/\/notes\/([a-zA-Z0-9-]+)/);
       return { name: mdMatch[1], uuid: uuidMatch ? uuidMatch[1] : "" };
@@ -3756,43 +4484,54 @@ function parseEmbedNoteItem(item) {
     }
     return null;
   };
-  let cleanRow = String(item).trim();
+  let cleanRow = String(item ?? "").trim();
   const parts = cleanRow.split("|");
   if (parts.length >= 3) {
     const cellName = parts[1] ? parts[1].trim() : "";
-    const cellTags = parts[2] ? parts[2].trim().split(", ").filter(Boolean) : [];
+    const thirdCell = parts[2] ? parts[2].trim() : "";
+    const thirdIsUrl = /^https?:\/\//i.test(thirdCell);
+    const cellTags = thirdIsUrl ? [] : thirdCell.split(",").map((tag) => tag.trim()).filter(Boolean);
     const link2 = extractLink(cellName);
-    return link2 ? { name: link2.name, uuid: link2.uuid, tags: cellTags } : { name: cellName, uuid: "", tags: cellTags };
+    const parsed = link2 ? { name: normalizeNoteName(link2.name), uuid: link2.uuid, tags: cellTags } : { name: normalizeNoteName(cellName), uuid: "", tags: cellTags };
+    if (thirdIsUrl) parsed.publicURL = thirdCell;
+    return parsed;
   }
   if (cleanRow.startsWith("- ")) cleanRow = cleanRow.slice(2).trim();
   const link = extractLink(cleanRow);
-  return link ? { name: link.name, uuid: link.uuid, tags: [] } : { name: cleanRow, uuid: "", tags: [] };
+  return link ? { name: normalizeNoteName(link.name), uuid: link.uuid, tags: [] } : { name: normalizeNoteName(cleanRow), uuid: "", tags: [] };
 }
 function formatSaveNoteText(notes, saveFormat) {
+  const list = (Array.isArray(notes) ? notes : []).filter((note) => note && typeof note === "object");
   const buildNoteLink = (note) => {
-    const name = note.name || "Untitled Note";
-    return note.uuid ? `[${name}](https://www.amplenote.com/notes/${note.uuid})` : name;
+    const name = normalizeNoteName(note.name);
+    return note.uuid ? formatNoteLink(name, note.uuid) : escapeLinkLabel(name);
   };
   if (saveFormat === "table") {
-    const hasPublicURL = notes.some((n) => Boolean(n && n.publicURL));
+    const hasPublicURL = list.some((note) => Boolean(note.publicURL));
     const header = hasPublicURL ? "| Note Name | Tags | Public URL |\n|---|---|---|\n" : "| Note Name | Tags |\n|---|---|\n";
-    const rows = notes.map((n) => {
-      const link = buildNoteLink(n);
-      const tags = Array.isArray(n.tags) ? n.tags.join(", ") : "";
+    const rows = list.map((note) => {
+      const link = buildNoteLink(note);
+      const tags = Array.isArray(note.tags) ? note.tags.join(", ") : "";
       if (hasPublicURL) {
-        const pub = n.publicURL ? `[${n.publicURL}](${n.publicURL})` : "";
-        return `| ${link} | ${tags} | ${pub} |`;
+        const pub = note.publicURL ? `[${formatMarkdownUrl(note.publicURL)}](${formatMarkdownUrl(note.publicURL)})` : "";
+        return `| ${escapeTableCell(link)} | ${escapeTableCell(tags)} | ${escapeTableCell(pub)} |`;
       }
-      return `| ${link} | ${tags} |`;
+      return `| ${escapeTableCell(link)} | ${escapeTableCell(tags)} |`;
     });
     return header + rows.join("\n");
   }
-  return notes.map((n) => {
-    const link = buildNoteLink(n);
-    const tags = Array.isArray(n.tags) && n.tags.length ? ` [${n.tags.join(", ")}]` : "";
-    const pub = n.publicURL ? ` \u2014 ${n.publicURL}` : "";
+  return list.map((note) => {
+    const link = buildNoteLink(note);
+    const tags = Array.isArray(note.tags) && note.tags.length ? ` [${sanitizeInlineText(note.tags.join(", "))}]` : "";
+    const pub = note.publicURL ? ` \u2014 ${formatMarkdownUrl(note.publicURL)}` : "";
     return `- ${link}${tags}${pub}`;
   }).join("\n");
+}
+async function insertTextInChunks(app, uuid, text) {
+  const chunks = splitIntoChunks(text);
+  for (const chunk of chunks) {
+    await app.insertNoteContent({ uuid }, chunk, { atEnd: true });
+  }
 }
 async function openMetadataDashboard(app) {
   try {
@@ -3810,105 +4549,156 @@ async function openMetadataDashboard(app) {
         }
       ]
     });
-    if (!choiceResult) return;
-    const target = Array.isArray(choiceResult) ? choiceResult[0] : choiceResult;
+    if (choiceResult === null || choiceResult === void 0) return;
+    const target = resolvePromptScalar(choiceResult);
+    if (target !== "sidebar" && target !== "fullscreen") return;
     if (typeof app.setSetting === "function") {
       await app.setSetting("Last Embed View", target);
     }
+    const navigateToPlugin = async () => {
+      if (!(app.context && app.context.pluginUUID)) return;
+      const url = AMPLENOTE_PLUGIN_NOTES_PREFIX + encodeURIComponent(String(app.context.pluginUUID));
+      const navigated = await app.navigate(url);
+      if (navigated === false && typeof app.alert === "function") {
+        app.alert("Could not navigate to the plugin note.");
+      }
+    };
     if (target === "fullscreen") {
       await app.openEmbed();
-      if (app.context && app.context.pluginUUID) {
-        await app.navigate("https://www.amplenote.com/notes/plugins/" + app.context.pluginUUID);
-      }
+      await navigateToPlugin();
     } else {
-      await app.openSidebarEmbed(1);
+      const opened = await app.openSidebarEmbed(1);
+      if (opened === false) {
+        await app.openEmbed();
+        await navigateToPlugin();
+      }
     }
   } catch (err) {
     console.error("[Metadata] openMetadataDashboard failed:", err);
     if (typeof app.alert === "function") {
-      app.alert("Failed to open Metadata Dashboard: " + err.message);
+      app.alert("Failed to open Metadata Dashboard: " + normalizeError(err));
     }
+  }
+}
+async function openMetadataSettings(app) {
+  try {
+    const stored = (app.settings || {})["Output Mode"];
+    const current = OUTPUT_MODES.has(stored) ? stored : "bullet";
+    const result = await app.prompt("Metadata Plugin Settings", {
+      inputs: [
+        {
+          label: "Default List Layout",
+          type: "select",
+          options: [
+            { label: "Bullet Points", value: "bullet" },
+            { label: "Sentences with / Comments", value: "sentence" }
+          ],
+          value: current
+        }
+      ]
+    });
+    if (result === null || result === void 0) return false;
+    const choice = resolvePromptScalar(result);
+    if (!OUTPUT_MODES.has(choice)) return false;
+    if (typeof app.setSetting === "function") {
+      await app.setSetting("Output Mode", choice);
+    }
+    if (typeof app.alert === "function") {
+      await app.alert("Metadata settings updated: " + choice + " layout.");
+    }
+    return true;
+  } catch (err) {
+    console.error("[Metadata] openMetadataSettings failed:", err);
+    if (typeof app.alert === "function") {
+      app.alert("Failed to update Metadata settings: " + normalizeError(err));
+    }
+    return false;
   }
 }
 async function handleEmbedCall(app, actionName, payload) {
   if (actionName === "refreshNotes") {
     try {
-      const format = payload && payload.insertFormat ? payload.insertFormat : "both_table";
+      const safePayload = payload && typeof payload === "object" ? payload : {};
+      const format = safePayload.insertFormat ? safePayload.insertFormat : "both_table";
+      if (!VALID_REPORT_FORMATS.has(format)) {
+        throw new Error(`Unsupported insertFormat: "${format}"`);
+      }
       const inputs = {
-        tagNames: payload && payload.tagNames ? payload.tagNames : "",
-        nameFilter: payload && payload.nameFilter ? payload.nameFilter : "",
-        sortOption: "",
-        sortTagOption: "",
-        sortTags: false,
+        tagNames: parseTagsArray(safePayload.tagNames ?? "").join(", "),
+        nameFilter: normalizeNameFilter(safePayload.nameFilter),
+        sortOption: VALID_SORT_VALUES.has(safePayload.sortOption) ? safePayload.sortOption : "",
+        sortTagOption: VALID_SORT_VALUES.has(safePayload.sortTagOption) ? safePayload.sortTagOption : "",
+        sortTags: Boolean(safePayload.sortTags),
         insertFormat: format
       };
-      const { results, publicResults } = await getNotes(app, inputs);
+      const { results, publicResults, skippedCount } = await getNotes(app, inputs);
       const dataSource = format === "published_only" ? publicResults : Array.from(results);
       const notes = dataSource.map(parseEmbedNoteItem);
-      return { type: "SET_NOTES", notes, insertFormat: format, lastRefreshedAt: Date.now() };
+      return { type: "SET_NOTES", notes, insertFormat: format, lastRefreshedAt: Date.now(), skippedCount: skippedCount || 0 };
     } catch (err) {
       console.error("[Metadata] refreshNotes failed:", err);
-      return { type: "SET_NOTES", notes: [], error: err.message, lastRefreshedAt: Date.now() };
+      return { type: "SET_NOTES", notes: [], error: normalizeError(err), lastRefreshedAt: Date.now() };
     }
   }
   if (actionName === "navigateNote") {
     try {
-      if (payload && payload.uuid) {
-        await app.navigate(`https://www.amplenote.com/notes/${encodeURIComponent(payload.uuid)}`);
-      } else if (payload && typeof payload.url === "string") {
-        const parsed = new URL(payload.url);
-        if (parsed.protocol !== "https:") {
-          throw new Error(`Blocked non-HTTPS navigation URL: ${parsed.protocol}`);
+      let url = null;
+      if (payload && typeof payload === "object") {
+        if (payload.uuid !== void 0 && payload.uuid !== null && payload.uuid !== "") {
+          if (typeof payload.uuid !== "string") throw new Error("Invalid note UUID.");
+          url = `${AMPLENOTE_NOTES_URL_PREFIX}${encodeURIComponent(payload.uuid)}`;
+        } else if (typeof payload.url === "string") {
+          const parsed = new URL(payload.url);
+          if (parsed.protocol !== "https:") {
+            throw new Error(`Blocked non-HTTPS navigation URL: ${parsed.protocol}`);
+          }
+          if (parsed.origin !== AMPLENOTE_APP_ORIGIN || !parsed.pathname.startsWith("/notes")) {
+            throw new Error("Blocked non-Amplenote navigation URL.");
+          }
+          url = parsed.href;
         }
-        await app.navigate(parsed.href);
+      }
+      if (url) {
+        const navigated = await app.navigate(url);
+        if (navigated === false && typeof app.alert === "function") {
+          app.alert("Failed to navigate to the selected note.");
+        }
       }
     } catch (err) {
       console.error("[Metadata] navigateNote failed:", err);
       if (typeof app.alert === "function") {
-        app.alert("Failed to navigate to note: " + err.message);
+        app.alert("Failed to navigate to note: " + normalizeError(err));
       }
     }
     return;
   }
   if (actionName === "saveToNote") {
-    const isStructured = payload && !Array.isArray(payload) && Array.isArray(payload.notes);
-    const notes = isStructured ? payload.notes : Array.isArray(payload) ? payload : [];
+    const isStructured = payload && !Array.isArray(payload) && typeof payload === "object" && Array.isArray(payload.notes);
+    const rawNotes = isStructured ? payload.notes : Array.isArray(payload) ? payload : [];
     const saveFormat = isStructured && payload.format === "table" ? "table" : "list";
-    const saveTarget = isStructured && payload.target === "new" ? "new" : "current";
-    const text = formatSaveNoteText(notes, saveFormat);
     try {
-      const targetUUID = saveTarget === "current" ? app.context?.noteUUID || app.context?.uuid || app.noteUUID || (typeof app.context?.getNoteUUID === "function" ? await app.context.getNoteUUID() : null) : null;
-      if (targetUUID && typeof app.insertNoteContent === "function") {
-        await app.insertNoteContent({ uuid: targetUUID }, text, { atEnd: true });
-        if (typeof app.alert === "function") {
-          app.alert(`\u2705 Saved (${saveFormat}) to current note!`);
-        }
-        return { success: true, format: saveFormat, target: "current" };
-      }
-      if (saveTarget === "current" && app.context && typeof app.context.replaceSelection === "function") {
-        await app.context.replaceSelection(text);
-        if (typeof app.alert === "function") {
-          app.alert(`\u2705 Saved (${saveFormat}) to current note!`);
-        }
-        return { success: true, format: saveFormat, target: "current" };
-      }
-      const created = await app.createNote("Metadata Report", ["-reports/-metadata-reports"]);
+      const notes = rawNotes.filter((item) => item !== null && item !== void 0).map(parseEmbedNoteItem).filter(Boolean);
+      if (!notes.length) throw new Error("No notes to save.");
+      const text = formatSaveNoteText(notes, saveFormat);
+      const created = await app.createNote(generateFilename(), [REPORT_TAG]);
       const newUUID = typeof created === "string" ? created : created ? created.uuid : null;
-      if (newUUID) {
-        await app.insertNoteContent({ uuid: newUUID }, text, { atEnd: true });
-        await app.navigate(`https://www.amplenote.com/notes/${newUUID}`);
-        if (typeof app.alert === "function") {
-          app.alert(`\u2705 Saved (${saveFormat}) to new Metadata Report note!`);
-        }
-        return { success: true, format: saveFormat, target: "new" };
+      if (!newUUID) throw new Error("Failed to create a new report note.");
+      await insertTextInChunks(app, newUUID, text);
+      const navigated = await app.navigate(`${AMPLENOTE_NOTES_URL_PREFIX}${encodeURIComponent(newUUID)}`);
+      if (navigated === false && typeof app.alert === "function") {
+        app.alert("Saved, but could not navigate to the new report note.");
       }
-      throw new Error("Could not find current note or create a report note.");
+      if (typeof app.alert === "function") {
+        app.alert(`\u2705 Saved (${saveFormat}) to new Metadata Report note!`);
+      }
+      return { success: true, format: saveFormat, target: "new" };
     } catch (err) {
       console.error("[Metadata] saveToNote failed:", err);
+      const errorMessage = normalizeError(err);
       if (typeof app.alert === "function") {
-        app.alert("Failed to save: " + err.message);
+        app.alert("Failed to save: " + errorMessage);
       }
-      return { success: false, error: err.message };
+      return { success: false, error: errorMessage };
     }
   }
 }
@@ -3919,7 +4709,8 @@ var metadata_default = {
     "Name_Tag": runMetadataPlugin
   },
   appOption: {
-    "Open Metadata Dashboard": openMetadataDashboard
+    "Open Metadata Dashboard": openMetadataDashboard,
+    "Metadata Plugin Settings": openMetadataSettings
   },
   renderEmbed(app) {
     return renderMetadataEmbed(app);
